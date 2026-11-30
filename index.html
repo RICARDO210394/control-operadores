@@ -82,6 +82,18 @@ h3{font-family:var(--font-display);font-size:16px;margin:0;font-weight:700}
 .chev{font:700 22px/1 var(--font-display);color:var(--c2);transition:transform .15s;display:inline-block}
 .fgroup[open] .chev{transform:rotate(90deg)}
 .fgbody{padding:14px 16px 16px;border-top:1px solid var(--line);background:var(--surface-2)}
+.shiftpick{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.shiftopt{display:flex;gap:10px;align-items:center;padding:12px;border:2px solid var(--line);border-radius:10px;cursor:pointer;background:var(--surface)}
+.shiftopt>span{display:grid;gap:2px}.shiftopt input{width:auto;accent-color:var(--accent)}
+.shiftopt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.obs{margin-top:4px;font-size:13px;padding:4px 8px;border-left:3px solid var(--warn);background:var(--warn-soft);border-radius:4px}
+.qrev{display:grid;gap:6px;padding:12px;border-radius:10px;border:1px solid var(--line);border-left:4px solid var(--line)}
+.qrev.ok{border-left-color:var(--good)}.qrev.bad{border-left-color:var(--bad)}
+.docref{padding:8px 10px;border-radius:8px;background:var(--c2s);border:1px solid color-mix(in srgb,var(--c2) 30%,var(--line))}
+.aslist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.aschip{display:flex;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--surface);font-size:14px}
+.aschip input{width:auto;accent-color:var(--c)}.aschip.on{border-color:var(--c);background:var(--cs)}
+.aschip:has(input:disabled){cursor:default;opacity:.85}
 .ptabs{display:flex;gap:6px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:var(--shadow)}
 .ptab{border:0;background:none;font:600 14px var(--font-body);color:var(--muted);padding:8px 12px;border-radius:8px;cursor:pointer}
 .ptab:hover{background:var(--surface-2);color:var(--ink)}.ptab[aria-current="true"]{background:var(--c);color:#fff}
@@ -239,7 +251,9 @@ function band(n){ if(n==null||isNaN(n))return ['p-none','Sin nota']; if(n>=9)ret
 const pill=n=>{const [c,t]=band(n);return `<span class="pill ${c}">${t}</span>`};
 const bandColor=n=>{const c=band(n)[0];return c==='p-good'?'var(--good)':c==='p-ok'?'var(--accent)':c==='p-warn'?'var(--warn)':'var(--bad)'};
 
-function opStats(id){ const list=evals.filter(e=>e.operator===id&&e.status==='calificada').sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.createdAt||0)-(b.createdAt||0));
+const resVisible=e=>e.source!=='operador'||!!e.resultsPublished;
+const seesGrade=e=>e.status==='calificada'&&(!me||resVisible(e));
+function opStats(id){ const list=evals.filter(e=>e.operator===id&&seesGrade(e)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.createdAt||0)-(b.createdAt||0));
   const notas=list.map(e=>e.nota); const avg=notas.length?notas.reduce((a,b)=>a+b,0)/notas.length:null;
   return {list,avg,count:list.length,last:list.length?list[list.length-1].nota:null,best:notas.length?Math.max(...notas):null,worst:notas.length?Math.min(...notas):null,
     pend:evals.filter(e=>e.operator===id&&e.status==='pendiente').length} }
@@ -251,7 +265,7 @@ async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncod
 
 /* ---------- navegación ---------- */
 function renderTabs(){
-  const pend=evals.filter(e=>e.status==='pendiente').length;
+  const pend=evals.filter(e=>e.status==='pendiente'||(e.source==='operador'&&e.status==='calificada'&&!e.resultsPublished)).length;
   const lb=document.getElementById('lockBtn');
   if(!admin&&!me){document.getElementById('tabs').innerHTML='';lb.hidden=true;return}
   lb.hidden=false;lb.textContent=admin?'Cerrar sesión (supervisor)':'Cerrar sesión ('+opName(me).split(' ')[0]+')';
@@ -291,8 +305,8 @@ function evalTable(list,showOp){
   if(!list.length)return `<div class="empty">Sin evaluaciones registradas.</div>`;
   return `<div class="tablewrap"><table><thead><tr><th>Fecha</th>${showOp?'<th>Operador</th>':''}<th>Formulario</th><th>Puntos</th><th>Nota</th><th>Estado</th></tr></thead><tbody>
   ${list.map(e=>`<tr class="click" data-eval="${e.id}"><td class="num">${fmtDate(e.date)}</td>${showOp?`<td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot" style="${opVars(e.operator)}"></span>${esc(opName(e.operator))}</span></td>`:''}<td>${esc(e.formTitle)}</td>
-  <td class="num">${e.status==='calificada'?fmt(e.total)+' / '+fmt(e.max):'—'}</td><td class="num"><b>${e.status==='calificada'?fmt(e.nota):'—'}</b></td>
-  <td>${e.status==='calificada'?pill(e.nota):'<span class="pill p-warn">Por calificar</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+  <td class="num">${seesGrade(e)?fmt(e.total)+' / '+fmt(e.max):'—'}</td><td class="num"><b>${seesGrade(e)?fmt(e.nota):'—'}</b></td>
+  <td>${me&&!resVisible(e)?'<span class="pill p-none">Enviado · resultado pendiente</span>':e.status==='calificada'?pill(e.nota)+(!me&&!resVisible(e)?' <span class="pill p-warn">Sin publicar</span>':''):'<span class="pill p-warn">Por calificar</span>'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function vOperadores(){
   return `<div><div class="eyebrow">Perfiles</div><h2>Operadores</h2></div>
@@ -350,11 +364,11 @@ function lateList(op){
 function feed(op){
   const items=[];
   att.filter(r=>r.operator===op).forEach(r=>{const l=lateMin(r);
-    if(r.type==='turno')items.push({t:r.createdAt,d:r.date,ic:l?'AT':'IN',c:l?'var(--bad)':'var(--c2)',txt:`${l?'Ingreso con atraso de '+l+' min':'Ingreso'} a las ${r.in}${r.out?' · salida '+r.out+(earlyMin(r)?` (${earlyMin(r)} min antes${hasPermit(r)?', con permiso':', sin permiso'})`:''):' · en turno'}`});
+    if(r.type==='turno')items.push({t:r.createdAt,d:r.date,ic:l?'AT':'IN',c:l?'var(--bad)':'var(--c2)',txt:`${isExtra(r)?'Horas extras ('+esc(r.motive||'')+') · ':''}${l?'Ingreso con atraso de '+l+' min':'Ingreso'} a las ${r.in}${r.out?' · salida '+r.out+(earlyMin(r)?` (${earlyMin(r)} min antes${hasPermit(r)?', con permiso':', sin permiso'})`:''):' · en turno'}${r.obsIn||r.obsOut?' · con observación':''}`});
     if(r.type==='permiso')items.push({t:r.createdAt,d:r.date,ic:'PE',c:'var(--warn)',txt:`Permiso: salió ${r.out}, turno terminaba ${r.planned} (${fmtDur(spanMin(r.out,r.planned))}) · ${r.status}`});
     if(r.type==='ajuste')items.push({t:r.createdAt,d:r.date,ic:'AJ',c:'var(--c4)',txt:`Ajuste de horas ${fmtH(r.minutes)}`})});
   memos.filter(m=>m.operator===op).forEach(m=>items.push({t:m.createdAt,d:m.date,ic:'ME',c:(MEMO_T[m.type]||MEMO_T.memo)[1],txt:`${(MEMO_T[m.type]||MEMO_T.memo)[0]}: ${esc(m.subject)}`}));
-  evals.filter(e=>e.operator===op).forEach(e=>items.push({t:e.createdAt,d:e.date,ic:'EV',c:'var(--c1)',txt:`Evaluación "${esc(e.formTitle)}" · ${e.status==='calificada'?'nota '+fmt(e.nota):'por calificar'}`}));
+  evals.filter(e=>e.operator===op).forEach(e=>items.push({t:e.createdAt,d:e.date,ic:'EV',c:'var(--c1)',txt:`Evaluación "${esc(e.formTitle)}" · ${me&&!resVisible(e)?'enviada, resultado pendiente':e.status==='calificada'?'nota '+fmt(e.nota):'por calificar'}`}));
   items.sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.t||0)-(a.t||0));
   if(!items.length)return `<div class="empty">Todavía no hay movimientos.</div>`;
   return `<div class="feed">${items.slice(0,10).map(i=>`<div><span class="ficon" style="background:${i.c}">${i.ic}</span><span>${i.txt}</span><span class="muted num" style="font-size:13px">${fmtDate(i.d)}</span></div>`).join('')}</div>`}
@@ -481,8 +495,8 @@ Reglas:${c.nf>1?`
 - Varía la posición de la respuesta correcta.
 - Pregunta solo lo que está en el material; no inventes datos.
 ${c.extra?'- Indicaciones del supervisor: '+c.extra+'\n':''}Responde SOLO con JSON con esta forma:
-{"forms":[{"title":"título corto del formulario","questions":[{"text":"pregunta","options":["opción 1","opción 2"],"correct":0}]}]}
-"correct" es el índice (desde 0) de la opción correcta.
+{"forms":[{"title":"título corto del formulario","questions":[{"text":"pregunta","options":["opción 1","opción 2"],"correct":0,"ref":"sección y página del documento donde está la respuesta","quote":"frase textual breve del documento que contiene la respuesta"}]}]}
+"correct" es el índice (desde 0) de la opción correcta. "ref" indica dónde está la respuesta usando los títulos, numerales y páginas del propio documento (ej.: "3.6 Secuestro · Guardia de seguridad · Pág. 6"). "quote" copia literalmente la frase del documento (máx. 200 caracteres).
 
 MATERIAL:
 ${text||'(el material está en la imagen adjunta)'}`}
@@ -494,7 +508,7 @@ function buildQuestions(data,c){
   const qs=(data&&data.questions)||[]; if(!qs.length)throw new Error('No se generaron preguntas.');
   return qs.slice(0,c.nq).map(q=>{let opts=(q.options||[]).map(String).slice(0,c.no);let ci=Math.max(0,Math.min(opts.length-1,+q.correct||0));
     const correct=opts[ci]; for(let i=opts.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[opts[i],opts[j]]=[opts[j],opts[i]]}
-    return {id:uid(),text:String(q.text||''),type:'single',max:0,options:opts.map(o=>({text:o,pts:o===correct?c.pts:0}))}}) }
+    return {id:uid(),text:String(q.text||''),type:'single',max:0,ref:String(q.ref||'').slice(0,200),quote:String(q.quote||'').slice(0,300),options:opts.map(o=>({text:o,pts:o===correct?c.pts:0}))}}) }
 function vGenerador(){
   const has=sampler; 
   return `<section class="panel" style="display:grid;gap:14px;border-top:4px solid var(--c2)">
@@ -519,14 +533,19 @@ function vGenerador(){
      <button class="btn primary" type="button" data-act="genpaste" style="margin-top:8px">Importar preguntas</button></details>`:''}
    <p id="gErr" class="banner" hidden style="margin:0"></p></section>`}
 const answeredBy=(f,op)=>evals.some(e=>e.formId===f.id&&e.operator===op&&e.source==='operador');
-const visibleFor=(f,op)=>f.published&&(f.assignedTo?f.assignedTo===op:!!f.openToOps)&&!answeredBy(f,op);
+const assignees=f=>Array.isArray(f.assignedList)?f.assignedList:(f.assignedTo?[f.assignedTo]:[]);
+const answeredCount=f=>assignees(f).filter(o=>answeredBy(f,o)).length;
+const allAnswered=f=>assignees(f).length>0&&answeredCount(f)===assignees(f).length;
+const visibleFor=(f,op)=>f.published&&assignees(f).includes(op)&&!answeredBy(f,op);
 function formAssignUI(f){
-  const done=f.assignedTo&&answeredBy(f,f.assignedTo);
-  const st=done?'<span class="pill p-good">Respondido</span>':f.published?'<span class="pill p-ok">Publicado</span>':'<span class="pill p-none">Borrador · no visible</span>';
+  const as=assignees(f),n=as.length,ans=answeredCount(f);
+  const st=n&&ans===n?'<span class="pill p-good">Todos respondieron</span>':f.published?`<span class="pill p-ok">Publicado${n?` · ${ans} de ${n} respondieron`:''}</span>`:'<span class="pill p-none">Borrador · no visible</span>';
   return `<div style="display:grid;gap:8px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)">
-   <label class="f">Asignado a<select data-assign="${f.id}" id="as-${f.id}" ${done?'disabled':''}><option value="">— Sin asignar —</option>${OPS.map(o=>{const other=forms.find(x=>x.id!==f.id&&x.assignedTo===o.id&&!answeredBy(x,o.id));
-     return `<option value="${o.id}" ${f.assignedTo===o.id?'selected':''}>${esc(o.name)}${other?' · ya tiene "'+esc(other.title.slice(0,28))+'"':''}</option>`}).join('')}</select></label>
-   <div class="row" style="justify-content:space-between">${st}${done?'':f.published?`<button class="btn small" type="button" data-unpub="${f.id}">Ocultar</button>`:`<button class="btn small primary" type="button" data-pub="${f.id}">Publicar</button>`}</div></div>`}
+   <div class="spread"><span class="eyebrow">Enviar a (${n})</span><div class="row" style="gap:6px"><button class="btn small" type="button" data-asall="${f.id}">Todos</button><button class="btn small" type="button" data-asnone="${f.id}">Ninguno</button></div></div>
+   <div class="aslist">${OPS.map(o=>{const on=as.includes(o.id),rd=on&&answeredBy(f,o.id);
+     return `<label class="aschip ${on?'on':''}" style="${opVars(o.id)}" title="${rd?'Ya respondió':''}"><input type="checkbox" data-assignop="${f.id}" value="${o.id}" ${on?'checked':''} ${rd?'disabled':''}><span>${esc(o.name)}</span>${rd?'<b class="num" style="color:var(--good);font-size:12px">✓</b>':''}</label>`}).join('')}</div>
+   <div class="row" style="justify-content:space-between">${st}${n&&ans===n?'':f.published?`<button class="btn small" type="button" data-unpub="${f.id}">Ocultar</button>`:`<button class="btn small primary" type="button" data-pub="${f.id}">Publicar</button>`}</div></div>`}
+const isAiForm=f=>!!(f&&(f.ai||/^Generado desde /.test(f.desc||'')));
 const docName=n=>String(n||'').replace(/\.[a-z0-9]+$/i,'').replace(/[_]+/g,' ').trim();
 function groupOf(f){
   if(f.group)return {key:f.batch||f.group,name:f.group};
@@ -543,12 +562,13 @@ function formGroups(){
   const gs=Object.values(g).sort((a,b)=>(a.key==='_manual')-(b.key==='_manual')||b.t-a.t);
   if(!S.openGrp){S.openGrp=new Set(gs.length?[gs[0].key]:[])}
   return `<div style="display:grid;gap:12px">${gs.map(G=>{G.list.sort((a,b)=>(a.title||'').localeCompare(b.title||'','es',{numeric:true}));
-    const asg=G.list.filter(f=>f.assignedTo).length,pub=G.list.filter(f=>f.published).length,done=G.list.filter(f=>f.assignedTo&&answeredBy(f,f.assignedTo)).length;
-    const toPub=G.list.filter(f=>f.assignedTo&&!f.published&&!answeredBy(f,f.assignedTo)).length;
+    const asg=G.list.filter(f=>assignees(f).length).length,pub=G.list.filter(f=>f.published).length,done=G.list.filter(allAnswered).length;
+    const toPub=G.list.filter(f=>assignees(f).length&&!f.published).length;
+    const resUnpub=evals.filter(e=>G.list.some(f=>f.id===e.formId)&&e.source==='operador'&&e.status==='calificada'&&!e.resultsPublished);
     return `<details class="fgroup" data-grp="${esc(G.key)}" ${S.openGrp.has(G.key)?'open':''}>
      <summary><span class="chev" aria-hidden="true">›</span><div class="min0" style="flex:1"><div class="eyebrow">${G.key==='_manual'?'Sin documento':'Documento'}${G.t?' · '+fmtDate(ymdLocal(G.t)):''}</div><b style="font-size:16px">${esc(G.name)}</b></div>
       <div class="row" style="gap:6px"><span class="pill p-none">${G.list.length} formulario${G.list.length>1?'s':''}</span><span class="pill ${asg===G.list.length?'p-good':'p-warn'}">${asg} asignado${asg===1?'':'s'}</span><span class="pill p-ok">${pub} publicado${pub===1?'':'s'}</span>${done?`<span class="pill p-good">${done} respondido${done===1?'':'s'}</span>`:''}</div></summary>
-     <div class="fgbody">${toPub?`<div class="row" style="margin-bottom:12px"><button class="btn small primary" type="button" data-pubgrp="${esc(G.key)}">Publicar los ${toPub} asignados</button><span class="muted" style="font-size:13px">Los que no tienen operador no se publican.</span></div>`:''}
+     <div class="fgbody">${resUnpub.length?`<div class="row" style="margin-bottom:12px"><button class="btn small primary" type="button" data-respubgrp="${resUnpub.map(e=>e.id).join(',')}">Publicar ${resUnpub.length} resultado${resUnpub.length>1?'s':''} a los operadores</button><span class="muted" style="font-size:13px">Las notas están ocultas hasta que las publiques.</span></div>`:''}${toPub?`<div class="row" style="margin-bottom:12px"><button class="btn small primary" type="button" data-pubgrp="${esc(G.key)}">Publicar los ${toPub} formularios con operadores</button><span class="muted" style="font-size:13px">Los que no tienen operadores no se publican.</span></div>`:''}
       <div class="grid-ops">${G.list.map(formCard).join('')}</div></div></details>`}).join('')}</div>`}
 function vFormularios(){
   if(sampler===undefined)getSampler().then(()=>{if(S.view==='formularios')render()});
@@ -574,6 +594,7 @@ function vEditor(){
      <button class="btn small danger" type="button" data-qdel>Quitar</button></div></div>
    <div class="qhead"><input id="qt-${q.id}" data-qk="text" value="${esc(q.text)}" placeholder="Escribe la pregunta">
      <select id="qy-${q.id}" data-qk="type"><option value="single" ${q.type==='single'?'selected':''}>Opción única</option><option value="multi" ${q.type==='multi'?'selected':''}>Casillas (varias)</option><option value="text" ${q.type==='text'?'selected':''}>Respuesta abierta</option></select></div>
+   ${d.ai&&q.type!=='text'?`<label class="f">Dónde está la respuesta en el documento<input id="qr-${q.id}" data-qk="ref" value="${esc(q.ref||'')}" placeholder="Ej.: 3.6 Secuestro · Guardia de seguridad · Pág. 6"></label>`:''}
    ${q.type==='text'?`<label class="f" style="max-width:220px">Puntaje máximo (lo asignas al calificar)<input type="number" min="0" step="0.5" id="qm-${q.id}" data-qk="max" value="${q.max}"></label>`
    :`<div style="display:grid;gap:8px"><div class="optrow eyebrow"><span>Opción</span><span>Puntos</span><span></span></div>
      ${q.options.map((o,j)=>`<div class="optrow ${+o.pts>0&&+o.pts===qMax(q)?'ok':''}" data-oj="${j}"><input id="ot-${q.id}-${j}" data-ok="text" value="${esc(o.text)}" placeholder="Texto de la opción"><input type="number" step="0.5" id="op-${q.id}-${j}" data-ok="pts" value="${o.pts}"><button class="btn small" type="button" data-odel aria-label="Quitar opción">✕</button></div>`).join('')}
@@ -623,7 +644,11 @@ function answerText(q,a){ if(q.type==='text')return a||'(sin respuesta)'; if(q.t
   const arr=Array.isArray(a)?a:[]; return arr.length?arr.map(i=>(q.options[i]||{}).text).join(', '):'(ninguna)' }
 function vPendientes(){
   const list=evals.filter(e=>e.status==='pendiente').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-  return `<div><div class="eyebrow">Respuestas enviadas por operadores</div><h2>Por calificar</h2></div>${list.length?evalTable(list,true):`<div class="empty">No hay respuestas pendientes de calificar.</div>`}`;
+  const unpub=evals.filter(e=>e.source==='operador'&&e.status==='calificada'&&!e.resultsPublished).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+  return `<div><div class="eyebrow">Respuestas enviadas por operadores</div><h2>Por calificar</h2></div>${list.length?evalTable(list,true):`<div class="empty">No hay respuestas pendientes de calificar.</div>`}
+  <section class="panel" style="display:grid;gap:10px"><div class="spread"><div><h3>Resultados por publicar</h3><p class="muted" style="margin:4px 0 0">Exámenes calificados que el operador todavía no ve. Ábrelos para revisar o publícalos todos.</p></div>
+   ${unpub.length?`<button class="btn primary" type="button" data-respubgrp="${unpub.map(e=>e.id).join(',')}">Publicar los ${unpub.length} resultados</button>`:''}</div>
+   ${unpub.length?evalTable(unpub,true):'<div class="empty">No hay resultados pendientes de publicar.</div>'}</section>`;
 }
 function vReview(){
   const e=evals.find(x=>x.id===S.review.id); if(!e)return vPendientes(); const R=S.review;
@@ -638,12 +663,22 @@ function vReview(){
 }
 function vDetail(){
   const e=evals.find(x=>x.id===S.detail); if(!e)return vPanel(); const qs=e.questions||[];
+  if(me&&!resVisible(e))return `<div class="spread"><div><div class="eyebrow">${esc(opName(e.operator))} · ${fmtDate(e.date)}</div><h2>${esc(e.formTitle)}</h2></div><button class="btn" type="button" data-op="${e.operator}">Volver a mi perfil</button></div>
+    <div class="panel" style="display:grid;gap:8px;text-align:center;padding:30px"><h3>Respuestas enviadas</h3><p class="muted" style="margin:0">El supervisor revisará y publicará tu calificación. Cuando lo haga, aquí verás tu nota y la revisión de cada pregunta.</p></div>`;
+  const showRefs=e.status==='calificada'&&(e.ai||isAiForm(forms.find(f=>f.id===e.formId)))&&qs.some(q=>q.ref||q.quote);
   return `<div class="spread"><div><div class="eyebrow">${esc(opName(e.operator))} · ${fmtDate(e.date)}</div><h2>${esc(e.formTitle)}</h2></div>
-   <div class="row"><button class="btn" type="button" data-op="${e.operator}">${me?'Volver a mi perfil':'Ver perfil'}</button>${admin?`<button class="btn" type="button" data-rvopen="${e.id}">${e.status==='calificada'?'Modificar notas':'Calificar'}</button>`:''}</div></div>
+   <div class="row"><button class="btn" type="button" data-op="${e.operator}">${me?'Volver a mi perfil':'Ver perfil'}</button>${admin?`<button class="btn" type="button" data-rvopen="${e.id}">${e.status==='calificada'?'Modificar notas':'Calificar'}</button>`:''}${admin&&e.source==='operador'&&e.status==='calificada'?(e.resultsPublished?`<button class="btn" type="button" data-respub="${e.id}" data-v="0">Ocultar resultado</button>`:`<button class="btn primary" type="button" data-respub="${e.id}" data-v="1">Publicar resultado al operador</button>`):''}</div></div>
+  ${admin&&e.source==='operador'?`<div class="banner" style="${e.resultsPublished?'background:var(--good-soft);color:var(--good)':''}">${e.resultsPublished?'Resultado publicado: el operador ya ve su nota y la revisión.':e.status==='calificada'?'Resultado sin publicar: el operador todavía no ve su nota.':'Califica primero; luego podrás publicar el resultado.'}</div>`:''}
   <section class="kpis"><div class="kpi"><div class="eyebrow">Nota</div><div class="v">${e.status==='calificada'?fmt(e.nota):'—'}</div><div style="margin-top:6px">${e.status==='calificada'?pill(e.nota):'<span class="pill p-warn">Por calificar</span>'}</div></div>
    <div class="kpi"><div class="eyebrow">Puntaje</div><div class="v" style="font-size:22px">${e.status==='calificada'?fmt(e.total)+' / '+fmt(e.max):'—'}</div></div></section>
   ${e.comment?`<section class="panel"><div class="eyebrow">Comentario del supervisor</div><p style="margin:6px 0 0;white-space:pre-wrap">${esc(e.comment)}</p></section>`:''}
-  <section class="panel" style="display:grid;gap:12px">${qs.map((q,i)=>`<div style="display:grid;gap:6px"><div class="spread"><b>${i+1}. ${esc(q.text)}</b>${e.status==='calificada'?`<span class="ptsbadge">${fmt((e.scores||{})[q.id])} / ${fmt(qMax(q))} pts</span>`:''}</div><div class="answer">${esc(answerText(q,(e.answers||{})[q.id]))}</div></div>`).join('')}</section>`;
+  ${showRefs?`<div class="banner" style="background:var(--c2s);color:var(--c2)">Revisión del examen${e.docName?` · documento: <b>${esc(e.docName)}</b>`:''}. En cada pregunta ves dónde está la respuesta para que repases.</div>`:''}
+  <section class="panel" style="display:grid;gap:14px">${qs.map((q,i)=>{const sc=(e.scores||{})[q.id],ok=q.type!=='text'&&e.status==='calificada'?(+sc>=qMax(q)&&qMax(q)>0):null;
+   const corr=q.type==='single'?(q.options||[]).find(o=>+o.pts===qMax(q)&&qMax(q)>0):null;
+   return `<div class="qrev ${ok===true?'ok':ok===false?'bad':''}"><div class="spread"><b>${i+1}. ${esc(q.text)}</b>${e.status==='calificada'?`<span class="ptsbadge">${fmt(sc)} / ${fmt(qMax(q))} pts</span>`:''}</div>
+    <div class="answer">${ok===true?'<b style="color:var(--good)">Correcta · </b>':ok===false?'<b style="color:var(--bad)">Incorrecta · </b>':''}Respuesta: ${esc(answerText(q,(e.answers||{})[q.id]))}</div>
+    ${showRefs&&ok===false&&corr?`<div style="font-size:14px">Respuesta correcta: <b>${esc(corr.text)}</b></div>`:''}
+    ${showRefs&&(q.ref||q.quote)?`<div class="docref"><div class="eyebrow">Dónde está en el documento</div>${q.ref?`<b>${esc(q.ref)}</b>`:''}${q.quote?`<div class="muted" style="font-style:italic;margin-top:2px">“${esc(q.quote)}”</div>`:''}</div>`:''}</div>`}).join('')}</section>`;
 }
 
 /* ---------- asistencia ---------- */
@@ -658,21 +693,27 @@ const DEF_SHIFTS='Matutino principal 08:00-20:00\nApoyo matutino 11:00-20:00\nNo
 const shifts=()=>((settings&&settings.turnos)||DEF_SHIFTS).split('\n').map(l=>{const m=l.trim().match(/^(.+?)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/);return m?{name:m[1],start:m[2].padStart(5,'0'),end:m[3].padStart(5,'0')}:null}).filter(Boolean);
 const shiftOpts=sel=>shifts().map((x,i)=>`<option value="${i}" ${sel===i?'selected':''}>${esc(x.name)} (${x.start}–${x.end})</option>`).join('')+`<option value="-1" ${sel===-1?'selected':''}>Sin horario fijo</option>`;
 function guessShift(t){const n=toMin(t||nowHM());let best=-1,bd=1e9;shifts().forEach((x,i)=>{let d=Math.abs(n-toMin(x.start));d=Math.min(d,1440-d);if(d<bd){bd=d;best=i}});return bd<=180?best:-1}
-function lateMin(r){if(r.type!=='turno'||!r.sched||!r.in)return 0;let d=toMin(r.in)-toMin(r.sched);if(d>720)d-=1440;if(d<-720)d+=1440;return d>tolMin()?d:0}
+function lateMin(r){if(isExtra(r)||r.type!=='turno'||!r.sched||!r.in)return 0;let d=toMin(r.in)-toMin(r.sched);if(d>720)d-=1440;if(d<-720)d+=1440;return d>tolMin()?d:0}
 const nextDay=d=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+1);return x.toISOString().slice(0,10)};
-function earlyMin(r){if(r.type!=='turno'||!r.schedEnd||!r.out)return 0;let d=toMin(r.schedEnd)-toMin(r.out);if(d>720)d-=1440;if(d<-720)d+=1440;return d>tolMin()?d:0}
+function earlyMin(r){if(isExtra(r)||r.type!=='turno'||!r.schedEnd||!r.out)return 0;let d=toMin(r.schedEnd)-toMin(r.out);if(d>720)d-=1440;if(d<-720)d+=1440;return d>tolMin()?d:0}
 const hasPermit=r=>att.some(p=>p.type==='permiso'&&p.operator===r.operator&&p.status!=='rechazado'&&(p.date===r.date||p.date===nextDay(r.date)));
 const corrPend=r=>r.correction&&r.correction.status==='pendiente';
 const needsReview=r=>(r.type!=='turno'&&r.status==='pendiente')||corrPend(r);
 const shiftDone=r=>r.type==='turno'&&r.out&&r.status!=='rechazado'&&r.status!=='abierto';
-const dayShift=(op,date)=>att.find(r=>r.operator===op&&r.type==='turno'&&r.status!=='rechazado'&&r.date===date);
+const dayShift=(op,date,kind)=>att.find(r=>r.operator===op&&r.type==='turno'&&r.status!=='rechazado'&&r.date===date&&(kind==='extra'?isExtra(r):!isExtra(r)));
 const unreadMemos=op=>memos.filter(m=>m.operator===op&&!m.readAt).length;
 const jornada=metaMes;
 const worked=r=>r.type==='turno'&&r.out?(r.inTs&&r.outTs?Math.round((r.outTs-r.inTs)/60000):spanMin(r.in,r.out)||0):0;
 const elapsed=r=>r.inTs?Math.max(0,Math.round((Date.now()-r.inTs)/60000)):spanMin(r.in,nowHM());
 const mesLabel=ym=>{const [y,m]=ym.split('-');return ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][+m-1]+' '+y};
-function monthly(op,extra){const by={};att.filter(r=>r.operator===op&&shiftDone(r)).concat(extra||[]).forEach(r=>{const k=(r.date||'').slice(0,7);by[k]=(by[k]||0)+worked(r)});
-  return Object.keys(by).sort().reverse().map(k=>({ym:k,min:by[k],extra:Math.max(0,by[k]-metaMes()*60)}))}
+const isExtra=r=>r&&r.kind==='extra';
+const EXTRA_MOT=['Cubrir vacaciones','Cubrir permiso o falta','Otra novedad'];
+function credited(r){const w=worked(r);if(isExtra(r)||!r.sched||!r.schedEnd)return w;
+  let inOff=toMin(r.in)-toMin(r.sched);if(inOff>720)inOff-=1440;if(inOff<-720)inOff+=1440;const len=spanMin(r.sched,r.schedEnd)||w;
+  return Math.max(0,Math.min(inOff+w,len)-Math.max(inOff,0))}
+function monthly(op,extraRecs){const by={},xb={};att.filter(r=>r.operator===op&&shiftDone(r)).concat(extraRecs||[]).forEach(r=>{const k=(r.date||'').slice(0,7);
+    if(isExtra(r))xb[k]=(xb[k]||0)+worked(r);else by[k]=(by[k]||0)+credited(r)});
+  return [...new Set([...Object.keys(by),...Object.keys(xb)])].sort().reverse().map(k=>({ym:k,min:by[k]||0,extra:Math.max(0,(by[k]||0)-metaMes()*60),ot:xb[k]||0}))}
 const earnedMin=op=>monthly(op).reduce((t,m)=>t+m.extra,0);
 function attEffect(r){
   if(r.type==='turno')return 0;
@@ -681,16 +722,16 @@ function attEffect(r){
 const balance=op=>earnedMin(op)+att.filter(r=>r.operator===op&&r.status==='aprobado').reduce((t,r)=>t+attEffect(r),0);
 const openShift=op=>att.find(r=>r.operator===op&&r.type==='turno'&&r.status==='abierto');
 const stPill=(st,r)=>r&&r.type==='turno'&&st!=='abierto'&&st!=='rechazado'?`<span class="pill p-good">${r.source==='manual'?'Registro manual':'Registrado'}</span>`:({aprobado:'<span class="pill p-good">Aprobado</span>',pendiente:'<span class="pill p-warn">Por aprobar</span>',rechazado:'<span class="pill p-bad">Rechazado</span>',abierto:'<span class="pill p-ok">En turno</span>'})[st]||'';
-const effCell=r=>{if(r.status==='abierto')return '<span class="muted">—</span>';if(r.type==='turno')return `<span class="num muted">${fmtDur(worked(r))} trabajadas</span>`;const e=attEffect(r);return `<b class="num" style="color:${e>0?'var(--good)':e<0?'var(--bad)':'var(--muted)'}">${e===0?'0:00 h':fmtH(e)}</b>`};
+const effCell=r=>{if(r.status==='abierto')return '<span class="muted">—</span>';if(r.type==='turno'){if(isExtra(r))return `<b class="num" style="color:var(--c4)">${fmtDur(worked(r))} extras</b><div class="muted" style="font-size:12px">no suma a favor</div>`;const c=credited(r),w=worked(r);return `<span class="num">${fmtDur(c)} computables</span>${w-c>=1?`<div class="muted" style="font-size:12px">${fmtDur(w)} en total · tiempo fuera del horario no suma</div>`:''}`}const e=attEffect(r);return `<b class="num" style="color:${e>0?'var(--good)':e<0?'var(--bad)':'var(--muted)'}">${e===0?'0:00 h':fmtH(e)}</b>`};
 function attDetail(r){
-  if(r.type==='turno'){const l=lateMin(r);return `${r.shift?`<span class="muted">${esc(r.shift)} ${r.sched}–${r.schedEnd||''}</span> · `:''}Entrada <b class="num">${r.in}</b> · Salida <b class="num">${r.out||'—'}</b>${r.out?` · trabajó ${fmtDur(worked(r))}`:''}${l?` · <b style="color:var(--bad)">atraso ${l} min</b>`:''}${earlyMin(r)?` · <b style="color:${hasPermit(r)?'var(--warn)':'var(--bad)'}">salió ${earlyMin(r)} min antes${hasPermit(r)?' (con permiso)':' sin permiso'}</b>`:''}`}
+  if(r.type==='turno'){const l=lateMin(r);return `${isExtra(r)?`<span class="pill" style="background:var(--c4s);color:var(--c4)">Horas extras · ${esc(r.motive||'')}</span>${r.motiveDetail?` <span class="muted">${esc(r.motiveDetail)}</span>`:''}<br>`:''}${r.shift?`<span class="muted">${esc(r.shift)} ${r.sched}–${r.schedEnd||''}</span> · `:''}Entrada <b class="num">${r.in}</b> · Salida <b class="num">${r.out||'—'}</b>${r.out?` · trabajó ${fmtDur(worked(r))}`:''}${l?` · <b style="color:var(--bad)">atraso ${l} min</b>`:''}${earlyMin(r)?` · <b style="color:${hasPermit(r)?'var(--warn)':'var(--bad)'}">salió ${earlyMin(r)} min antes${hasPermit(r)?' (con permiso)':' sin permiso'}</b>`:''}${r.obsIn?`<div class="obs">Obs. ingreso: ${esc(r.obsIn)}</div>`:''}${r.obsOut?`<div class="obs">Obs. salida: ${esc(r.obsOut)}</div>`:''}`}
   if(r.type==='permiso')return `Salió <b class="num">${r.out}</b> (turno terminaba <b class="num">${r.planned}</b>)${r.reason?` · ${esc(r.reason)}`:''}`;
   return `Ajuste del supervisor${r.reason?` · ${esc(r.reason)}`:''}`}
 const attType={turno:'Turno',permiso:'Permiso salida anticipada',ajuste:'Ajuste manual'};
 function attTable(list,isAdmin,showOp){
   if(!list.length)return `<div class="empty">Sin registros todavía.</div>`;
   return `<div class="tablewrap"><table><thead><tr><th>Fecha</th>${showOp?'<th>Operador</th>':''}<th>Tipo</th><th>Detalle</th><th>Horas</th><th>Estado</th><th></th></tr></thead><tbody>
-  ${list.map(r=>`<tr><td class="num">${fmtDate(r.date)}</td>${showOp?`<td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot" style="${opVars(r.operator)}"></span>${esc(opName(r.operator))}</span></td>`:''}<td>${attType[r.type]}</td><td>${attDetail(r)}${r.correction?`<div style="margin-top:6px;font-size:13px" class="${corrPend(r)?'':'muted'}"><span class="pill ${corrPend(r)?'p-warn':r.correction.status==='aprobada'?'p-good':'p-bad'}">Corrección ${corrPend(r)?'solicitada':r.correction.status}</span> ingreso <b class="num">${r.correction.in||r.in}</b>${r.correction.out?` · salida <b class="num">${r.correction.out}</b>`:''}${r.correction.reason?` · ${esc(r.correction.reason)}`:''}</div>`:''}</td><td>${effCell(r)}</td><td>${stPill(r.status,r)}</td>
+  ${list.map(r=>`<tr><td class="num">${fmtDate(r.date)}</td>${showOp?`<td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot" style="${opVars(r.operator)}"></span>${esc(opName(r.operator))}</span></td>`:''}<td>${r.type==='turno'&&isExtra(r)?'Horas extras':attType[r.type]}</td><td>${attDetail(r)}${r.correction?`<div style="margin-top:6px;font-size:13px" class="${corrPend(r)?'':'muted'}"><span class="pill ${corrPend(r)?'p-warn':r.correction.status==='aprobada'?'p-good':'p-bad'}">Corrección ${corrPend(r)?'solicitada':r.correction.status}</span> ingreso <b class="num">${r.correction.in||r.in}</b>${r.correction.out?` · salida <b class="num">${r.correction.out}</b>`:''}${r.correction.reason?` · ${esc(r.correction.reason)}`:''}</div>`:''}</td><td>${effCell(r)}</td><td>${stPill(r.status,r)}</td>
    <td><div class="row" style="flex-wrap:nowrap">${isAdmin&&corrPend(r)?`<button class="btn small primary" type="button" data-corrok="${r.id}">Aprobar corrección</button><button class="btn small" type="button" data-corrno="${r.id}">Rechazar corrección</button>`:''}
    ${!isAdmin&&r.type==='turno'&&r.status!=='rechazado'&&!corrPend(r)?`<button class="btn small" type="button" data-corrreq="${r.id}">Solicitar corrección</button>`:''}
    ${isAdmin&&r.type!=='turno'&&r.status==='pendiente'?`<button class="btn small primary" type="button" data-attok="${r.id}">Aprobar</button><button class="btn small" type="button" data-attno="${r.id}">Rechazar</button>`:''}
@@ -703,7 +744,7 @@ function attForm(op,isAdmin){
   if(f==='corr'){const r=att.find(x=>x.id===S.att.corrId)||{};body=`<div style="grid-column:1/-1" class="muted">Turno del <b>${fmtDate(r.date)}</b>${r.shift?' · '+esc(r.shift):''} · registrado: ingreso <b class="num">${r.in||'—'}</b>, salida <b class="num">${r.out||'—'}</b></div>
     <label class="f">Hora de ingreso correcta<input type="time" id="crIn" value="${r.in||''}" required></label><label class="f">Hora de salida correcta${r.out?'':' (si ya saliste)'}<input type="time" id="crOut" value="${r.out||''}"></label>
     <label class="f" style="grid-column:1/-1">Motivo<input id="atReason" required placeholder="Ej.: marqué tarde porque el sistema no cargaba"></label>`}
-  if(f==='turno')body=`<label class="f">Fecha<input type="date" id="atDate" value="${today()}"></label><label class="f">Turno programado<select id="atShift">${shiftOpts(-1)}</select></label><label class="f">Hora de ingreso<input type="time" id="atIn" required></label><label class="f">Hora de salida<input type="time" id="atOut" required></label>`;
+  if(f==='turno')body=`<label class="f">Tipo<select id="atKind"><option value="normal">Turno normal</option><option value="extra">Horas extras</option></select></label><label class="f">Motivo (si son horas extras)<select id="atMot"><option value="">—</option>${EXTRA_MOT.map(m=>`<option>${m}</option>`).join('')}</select></label><label class="f">Detalle<input id="atMotDet" placeholder="Ej.: vacaciones de Carlos Malo"></label><label class="f">Fecha<input type="date" id="atDate" value="${today()}"></label><label class="f">Turno programado<select id="atShift" required><option value="">— Elige el turno —</option>${shiftOpts(-2).replace(/<option value="-1"[^>]*>Sin horario fijo<\/option>/,'')}</select></label><label class="f">Hora de ingreso<input type="time" id="atIn" required></label><label class="f">Hora de salida<input type="time" id="atOut" required></label><label class="f" style="grid-column:1/-1">Observación (opcional)<input id="atObs" placeholder="Ej.: el expreso se demoró"></label>`;
   if(f==='permiso'){const os=openShift(op);body=`<label class="f">Fecha<input type="date" id="atDate" value="${today()}"></label><label class="f">${isAdmin?'El turno termina':'Mi turno termina'} a las<input type="time" id="atPlanned" value="${os&&os.schedEnd?os.schedEnd:''}" required></label><label class="f">Me voy a las<input type="time" id="atOut" value="${nowHM()}" required></label><label class="f" style="grid-column:1/-1">Motivo<input id="atReason" placeholder="Ej.: cita médica, trámite personal" required></label>`}
   if(f==='ajuste')body=`<label class="f">Fecha<input type="date" id="atDate" value="${today()}"></label><label class="f">Tipo<select id="atSign"><option value="1">Sumar horas</option><option value="-1">Restar horas</option></select></label><label class="f">Horas<input type="number" id="atH" min="0" value="0"></label><label class="f">Minutos<input type="number" id="atM" min="0" max="59" value="0"></label><label class="f" style="grid-column:1/-1">Motivo<input id="atReason" placeholder="Ej.: horas acumuladas antes de usar la app"></label>`;
   return `<form class="panel" id="attForm" data-op="${op}" style="display:grid;gap:12px"><div class="spread"><h3>${head}</h3><button class="btn small" type="button" data-attform="">Cancelar</button></div>
@@ -713,8 +754,10 @@ function attPreview(){
   const el=document.getElementById('atPrev'); if(!el)return; const f=S.att.form; const op=document.getElementById('attForm').dataset.op; const bal=balance(op);
   const v=id=>(document.getElementById(id)||{}).value;
   if(f==='turno'){const w=spanMin(v('atIn'),v('atOut'));if(w==null){el.textContent='Ingresa la hora de ingreso y de salida.';return}
-    const ym=(v('atDate')||today()).slice(0,7);const prev=(monthly(op).find(x=>x.ym===ym)||{min:0}).min;const tot=prev+w;const ex=Math.max(0,tot-metaMes()*60)-Math.max(0,prev-metaMes()*60);
-    el.innerHTML=`Trabajó <b>${fmtDur(w)}</b> · total de ${mesLabel(ym)}: <b>${fmtDur(tot)}</b> de ${metaMes()} h${ex?` · suma <b style="color:var(--good)">${fmtH(ex)}</b> a favor`:` · faltan ${fmtDur(Math.max(0,metaMes()*60-tot))} para generar horas a favor`}${w>=1200?' · <b style="color:var(--warn)">revisa las horas, el turno pasa de 20 h</b>':''}`}
+    if(v('atKind')==='extra'){el.innerHTML=`Horas extras: <b>${fmtDur(w)}</b> · se registran aparte y <b>no suman</b> a las horas a favor.`;return}
+    const sh=shifts()[+v('atShift')];const cw=sh?credited({in:v('atIn'),out:v('atOut'),sched:sh.start,schedEnd:sh.end,type:'turno'}):w;
+    const ym=(v('atDate')||today()).slice(0,7);const prev=(monthly(op).find(x=>x.ym===ym)||{min:0}).min;const tot=prev+cw;const ex=Math.max(0,tot-metaMes()*60)-Math.max(0,prev-metaMes()*60);
+    el.innerHTML=`Trabajó <b>${fmtDur(w)}</b>${cw<w?` (computables <b>${fmtDur(cw)}</b>: el tiempo fuera del horario no suma)`:''} · total de ${mesLabel(ym)}: <b>${fmtDur(tot)}</b> de ${metaMes()} h${ex?` · suma <b style="color:var(--good)">${fmtH(ex)}</b> a favor`:` · faltan ${fmtDur(Math.max(0,metaMes()*60-tot))} para generar horas a favor`}${w>=1200?' · <b style="color:var(--warn)">revisa las horas, el turno pasa de 20 h</b>':''}`}
   if(f==='permiso'){const d=spanMin(v('atOut'),v('atPlanned'));if(d==null){el.textContent='Ingresa a qué hora termina el turno y a qué hora sale.';return}
     const nb=bal-d;el.innerHTML=`Se descontarán <b style="color:var(--bad)">${fmtDur(d)}</b> · saldo actual ${fmtH(bal)} → queda <b style="color:${nb<0?'var(--bad)':'var(--good)'}">${fmtH(nb)}</b>${nb<0?' · no le alcanzan las horas a favor':''}`}
   if(f==='ajuste'){const m=(+v('atSign'))*((+v('atH')||0)*60+(+v('atM')||0));el.innerHTML=`Saldo actual ${fmtH(bal)} → quedará <b>${fmtH(bal+m)}</b>`}}
@@ -726,12 +769,22 @@ function attOp(op,isAdmin,inProfile,types){
   const usedPerm=all.filter(r=>r.type==='permiso'&&r.status==='aprobado').reduce((t,r)=>t-attEffect(r),0);
   const earned=earnedMin(op), months=monthly(op), ymNow=today().slice(0,7), cur=(months.find(x=>x.ym===ymNow)||{min:0}).min, pct=Math.min(100,cur/(metaMes()*60)*100);
   const clock=!isAdmin?`<section class="panel" style="display:grid;gap:12px;border-top:4px solid var(--c)"><h3>Registrar asistencia</h3>${open?`<div class="row"><span class="pill p-ok">En turno</span><span>${open.shift?esc(open.shift)+' · ':''}Ingresaste el <b>${fmtDate(open.date)}</b> a las <b class="num">${open.in}</b> · llevas <b>${fmtDur(elapsed(open))}</b>${lateMin(open)?` · <b style="color:var(--bad)">atraso ${lateMin(open)} min</b>`:''}</span></div>
+     <label class="f">Observación de salida (opcional)<textarea id="clockObsOut" style="min-height:60px" placeholder="Ej.: me quedé esperando el relevo">${esc(S.clockObsOut||'')}</textarea></label>
      <button class="btn primary" type="button" data-attclock="out" style="padding:14px 18px;font-size:16px;background:var(--rec);border-color:var(--rec);box-shadow:0 3px 12px color-mix(in srgb,var(--rec) 35%,transparent)">Marcar salida ahora (${nowHM()})</button>
      <div class="muted" style="font-size:13px">Lo siguiente que debes registrar es tu salida. ${open.schedEnd?`Tu turno termina a las <b class="num">${open.schedEnd}</b>. `:''}Si necesitas irte antes, <button class="btn small" type="button" data-attform="permiso">pide permiso primero</button>. ${corrPend(open)?'<span class="pill p-warn">Corrección enviada</span>':`¿Marcaste mal el ingreso? <button class="btn small" type="button" data-corrreq="${open.id}">Solicitar corrección</button>`}</div>`
-     :dayShift(op,today())?(()=>{const t=dayShift(op,today());return `<div class="row"><span class="pill p-good">Turno de hoy registrado</span><span>${t.shift?esc(t.shift)+' · ':''}Ingreso <b class="num">${t.in}</b> · Salida <b class="num">${t.out||'—'}</b> · ${fmtDur(worked(t))}</span></div>
-       <div class="muted" style="font-size:13px">Solo se registra un ingreso y una salida por día. Tu próximo ingreso será mañana.</div>
-       ${corrPend(t)?'<span class="pill p-warn" style="justify-self:start">Corrección enviada, esperando al supervisor</span>':`<button class="btn" type="button" data-corrreq="${t.id}" style="justify-self:start">Me equivoqué: solicitar corrección de hora</button>`}`})()
-     :`<div class="formgrid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))"><label class="f">Mi turno de hoy<select id="clockShift">${shiftOpts(guessShift())}</select></label><button class="btn primary" type="button" data-attclock="in" style="padding:11px 16px">Marcar ingreso ahora (${nowHM()})</button></div>
+     :(()=>{const tn=dayShift(op,today()),tx=dayShift(op,today(),'extra');const done=t=>`<div class="row"><span class="pill ${isExtra(t)?'':'p-good'}" ${isExtra(t)?'style="background:var(--c4s);color:var(--c4)"':''}>${isExtra(t)?'Horas extras de hoy registradas':'Turno normal de hoy registrado'}</span><span>${t.shift?esc(t.shift)+' · ':''}Ingreso <b class="num">${t.in}</b> · Salida <b class="num">${t.out||'—'}</b> · ${fmtDur(worked(t))}</span>
+       ${corrPend(t)?'<span class="pill p-warn">Corrección enviada</span>':`<button class="btn small" type="button" data-corrreq="${t.id}">Solicitar corrección</button>`}</div>`;
+      if(tn&&tx)return done(tn)+done(tx)+`<div class="muted" style="font-size:13px">Ya registraste tu turno y tus horas extras de hoy.</div>`;
+      const kind=tn?'extra':tx?'normal':S.clockKind;const sh=S.clockSh;
+      return `${tn?done(tn):''}${tx?done(tx):''}<div style="display:grid;gap:10px">
+       ${tn?'<b>¿Vas a hacer horas extras? Regístralas aquí</b>':tx?'<b>Registra tu turno normal</b>':`<b>1. Tipo de registro</b>
+       <div class="shiftpick">${[['normal','Turno normal','Cuenta para las '+metaMes()+' h y las horas a favor'],['extra','Horas extras','Por vacaciones u otra novedad · no suma a favor']].map(([k,t,d])=>`<label class="shiftopt"><input type="radio" name="clockKind" value="${k}" ${kind===k?'checked':''}><span><b>${t}</b><span class="muted" style="font-size:13px">${d}</span></span></label>`).join('')}</div>`}
+       ${kind==='extra'?`<div class="formgrid"><label class="f">Motivo<select id="clockMot">${EXTRA_MOT.map(m=>`<option ${S.clockMot===m?'selected':''}>${m}</option>`).join('')}</select></label><label class="f">Detalle<input id="clockMotDet" value="${esc(S.clockMotDet||'')}" placeholder="Ej.: vacaciones de Carlos Malo"></label></div>`:''}
+       ${kind?`<b>${tn||tx?'1':'2'}. ${kind==='extra'?'Turno que vas a cubrir':'Elige tu turno de hoy'}</b>
+       <div class="shiftpick">${shifts().map((x,i)=>`<label class="shiftopt"><input type="radio" name="clockShift" value="${i}" ${sh===i?'checked':''}><span><b>${esc(x.name)}</b><span class="num muted">${x.start} – ${x.end}</span></span></label>`).join('')}</div>
+       <label class="f">Observación (opcional)<textarea id="clockObs" style="min-height:60px" placeholder="Ej.: el expreso se demoró por tráfico en la vía">${esc(S.clockObs||'')}</textarea></label>
+       <b>${tn||tx?'2':'3'}. Marca tu ingreso</b>
+       <button class="btn primary" type="button" data-attclock="in" data-kind="${kind}" style="padding:14px 18px;font-size:16px;${kind==='extra'?'background:var(--c4);border-color:var(--c4)':''}" ${sh==null?'disabled':''}>${sh==null?'Primero elige el turno':`Marcar ingreso ${kind==='extra'?'de horas extras ':''}ahora (${nowHM()}) · ${esc((shifts()[sh]||{}).name||'')}`}</button>`:''}</div>`})()+`
      <div class="att-actions"><button class="btn small" type="button" data-attform="turno">Olvidé marcar: registrar turno completo</button><button class="btn small" type="button" data-attform="permiso">Pedir permiso para salir antes</button></div>`}</section>`
    :`<div class="att-actions"><button class="btn" type="button" data-attform="turno">Registrar turno</button><button class="btn" type="button" data-attform="permiso">Registrar permiso</button><button class="btn" type="button" data-attform="ajuste">Ajuste manual</button></div>`;
   return `${inProfile?'':`<div class="hero spread" style="${opVars(op)}"><div class="row">${av(op,52)}<div><div class="eyebrow">Asistencia</div><h2>${esc(opName(op))}</h2></div></div>
@@ -740,12 +793,13 @@ function attOp(op,isAdmin,inProfile,types){
   <div class="kpis"><div class="kpi" style="--t:${bal<0?'var(--bad)':'var(--good)'};--ts:${bal<0?'var(--bad-soft)':'var(--good-soft)'}"><div class="eyebrow">Saldo horas a favor</div><div class="v">${fmtH(bal)}</div></div>
    <div class="kpi" style="--t:var(--good);--ts:var(--good-soft)"><div class="eyebrow">Ganadas (sobre ${metaMes()} h/mes)</div><div class="v">${fmtH(earned)}</div></div>
    <div class="kpi" style="--t:var(--bad);--ts:var(--bad-soft)"><div class="eyebrow">Usadas en permisos</div><div class="v">${fmtH(-usedPerm)}</div></div>
+   <div class="kpi" style="--t:var(--c4);--ts:var(--c4s)"><div class="eyebrow">Horas extras ${mesLabel(ymNow)}</div><div class="v">${fmtDur((months.find(x=>x.ym===ymNow)||{ot:0}).ot)}</div><div class="muted" style="font-size:13px">No suman a favor</div></div>
    <div class="kpi" style="--t:var(--warn);--ts:var(--warn-soft)"><div class="eyebrow">Por aprobar</div><div class="v">${pend}</div></div></div>
   ${types.includes('turno')?`<section class="panel" style="display:grid;gap:8px"><div class="spread"><h3>Horas del mes: ${mesLabel(ymNow)}</h3><span class="num">${fmtDur(cur)} de ${metaMes()} h</span></div>
    <div class="track" style="height:18px;border-radius:9px"><div class="fill" style="width:${pct}%;background:${cur>metaMes()*60?'var(--good)':'var(--c1)'};border-radius:9px"></div></div>
    <div class="muted" style="font-size:13px">${cur>metaMes()*60?`Ya superó las ${metaMes()} h: lleva <b style="color:var(--good)">${fmtH(cur-metaMes()*60)}</b> a favor este mes.`:`Faltan ${fmtDur(metaMes()*60-cur)} para llegar a ${metaMes()} h. Lo que pase de ahí son horas a favor.`}</div></section>
-  ${months.length?`<section class="panel"><h3 style="margin-bottom:10px">Resumen mensual</h3><div class="tablewrap"><table><thead><tr><th>Mes</th><th>Horas trabajadas</th><th>Meta</th><th>Horas a favor</th></tr></thead><tbody>
-   ${months.map(m=>`<tr><td>${mesLabel(m.ym)}</td><td class="num">${fmtDur(m.min)}</td><td class="num">${metaMes()} h</td><td><b class="num" style="color:${m.extra?'var(--good)':'var(--muted)'}">${m.extra?fmtH(m.extra):'0:00 h'}</b></td></tr>`).join('')}</tbody></table></div></section>`:''}`:''}
+  ${months.length?`<section class="panel"><h3 style="margin-bottom:10px">Resumen mensual</h3><div class="tablewrap"><table><thead><tr><th>Mes</th><th>Horas de turno normal</th><th>Meta</th><th>Horas a favor</th><th>Horas extras</th></tr></thead><tbody>
+   ${months.map(m=>`<tr><td>${mesLabel(m.ym)}</td><td class="num">${fmtDur(m.min)}</td><td class="num">${metaMes()} h</td><td><b class="num" style="color:${m.extra?'var(--good)':'var(--muted)'}">${m.extra?fmtH(m.extra):'0:00 h'}</b></td><td class="num" style="color:${m.ot?'var(--c4)':'var(--muted)'}">${m.ot?fmtDur(m.ot):'—'}</td></tr>`).join('')}</tbody></table></div></section>`:''}`:''}
   <section class="panel"><h3 style="margin-bottom:10px">${types.length===1&&types[0]==='permiso'?'Historial de permisos':'Ingresos y salidas'}</h3>${attTable(mine,isAdmin,false)}</section>`}
 function vAsistencia(){
   if(me)return attOp(me,false);
@@ -786,10 +840,14 @@ main.addEventListener('click',async ev=>{
   if(d.opfill&&me&&!visibleFor(forms.find(x=>x.id===d.opfill)||{},me))return toast('Este formulario ya no está disponible');
   if(d.opfill)return go('opfill',{fill:{mode:'op',op:S.op,formId:d.opfill,answers:{},manual:{},comment:'',date:today()}});
   if(d.rvopen){const e=evals.find(x=>x.id===d.rvopen);const sc={};(e.questions||[]).forEach(q=>sc[q.id]=e.status==='calificada'?(e.scores||{})[q.id]:(q.type==='text'?'':qAuto(q,(e.answers||{})[q.id])));return go('review',{review:{id:e.id,scores:sc,comment:e.comment||''}})}
-  if(d.editform){const f=forms.find(x=>x.id===d.editform);return go('editor',{draft:JSON.parse(JSON.stringify({id:f.id,title:f.title||'',desc:f.desc||'',openToOps:!!f.openToOps,questions:f.questions||[],group:f.group||null,batch:f.batch||null}))})}
-  if(d.pub){const f=forms.find(x=>x.id===d.pub);if(!f.assignedTo&&!f.openToOps)return toast('Asigna el formulario a un operador antes de publicarlo');
-    return attWrite(()=>db.doc('forms/'+f.id).update({published:true,publishedAt:Date.now()}),f.assignedTo?'Publicado: '+opName(f.assignedTo)+' ya lo ve en su perfil':'Publicado para todos los operadores')}
-  if(d.pubgrp){const list=forms.filter(f=>groupOf(f).key===d.pubgrp&&f.assignedTo&&!f.published&&!answeredBy(f,f.assignedTo));
+  if(d.editform){const f=forms.find(x=>x.id===d.editform);return go('editor',{draft:JSON.parse(JSON.stringify({id:f.id,title:f.title||'',desc:f.desc||'',openToOps:!!f.openToOps,questions:f.questions||[],group:f.group||null,batch:f.batch||null,ai:isAiForm(f)}))})}
+  if(d.respub)return attWrite(()=>db.doc('evals/'+d.respub).update({resultsPublished:d.v==='1',resultsPublishedAt:Date.now()}),d.v==='1'?'Resultado publicado al operador':'Resultado oculto');
+  if(d.respubgrp){const ids=d.respubgrp.split(',');return attWrite(async()=>{for(const id of ids)await db.doc('evals/'+id).update({resultsPublished:true,resultsPublishedAt:Date.now()})},ids.length+' resultados publicados')}
+  if(d.pub){const f=forms.find(x=>x.id===d.pub);const as=assignees(f);if(!as.length)return toast('Elige al menos un operador antes de publicar');
+    return attWrite(()=>db.doc('forms/'+f.id).update({published:true,publishedAt:Date.now()}),as.length===1?'Publicado: '+opName(as[0])+' ya lo ve en su perfil':`Publicado a ${as.length} operadores`)}
+  if(d.asall||d.asnone){const id=d.asall||d.asnone;const f=forms.find(x=>x.id===id);const keep=assignees(f).filter(o=>answeredBy(f,o));
+    const v=d.asall?OPS.map(o=>o.id):keep;return attWrite(()=>db.doc('forms/'+id).update({assignedList:v,assignedTo:null}),d.asall?'Enviado a los 6 operadores'+(f.published?'':'. Pulsa Publicar para que lo vean.'):'Operadores quitados')}
+  if(d.pubgrp){const list=forms.filter(f=>groupOf(f).key===d.pubgrp&&assignees(f).length&&!f.published);
     return attWrite(async()=>{for(const f of list)await db.doc('forms/'+f.id).update({published:true,publishedAt:Date.now()})},list.length+' formularios publicados')}
   if(d.unpub)return attWrite(()=>db.doc('forms/'+d.unpub).update({published:false}),'Formulario oculto');
   if(d.askdel){S.confirm=d.askdel;return render()}
@@ -800,9 +858,10 @@ main.addEventListener('click',async ev=>{
   if(d.memoask){S.confirm='memo-'+d.memoask;return render()}
   if(d.memodel){S.confirm=null;return attWrite(()=>db.doc('memos/'+d.memodel).delete(),'Memo eliminado')}
   if(d.attform!==undefined){S.att.form=d.attform||null;render();if(S.att.form){document.getElementById('attForm')?.scrollIntoView({block:'center'});attPreview()}return}
-  if(d.attclock){const op=me;if(d.attclock==='in'){if(openShift(op))return toast('Ya tienes un turno abierto');if(dayShift(op,today()))return toast('Ya registraste tu turno de hoy. Si hay un error, solicita una corrección.');const sh=shifts()[+((document.getElementById('clockShift')||{}).value??-1)];const r0={operator:op,type:'turno',date:today(),in:nowHM(),inTs:Date.now(),out:null,status:'abierto',source:'operador',createdAt:Date.now(),shift:sh?sh.name:'',sched:sh?sh.start:'',schedEnd:sh?sh.end:''};const l=lateMin(r0);
-      await attWrite(()=>db.collection('attendance').add(r0),'Ingreso registrado a las '+nowHM()+(l?` · atraso de ${l} min`:'')+'. Lo siguiente es marcar tu salida.');document.activeElement?.blur();render()}
-    else{const o=openShift(op);document.activeElement?.blur();if(o){const em=earlyMin({...o,out:nowHM()});await attWrite(()=>db.doc('attendance/'+o.id).update({out:nowHM(),outTs:Date.now(),status:'registrado',closedAt:Date.now()}),'Salida registrada a las '+nowHM()+(em&&!hasPermit(o)?` · ${em} min antes del fin de turno sin permiso`:'')+'.')}}return}
+  if(d.attclock){const op=me;if(d.attclock==='in'){if(openShift(op))return toast('Ya tienes un turno abierto');const kind=t.dataset.kind||'normal';if(dayShift(op,today(),kind))return toast(kind==='extra'?'Ya registraste horas extras hoy.':'Ya registraste tu turno de hoy. Si hay un error, solicita una corrección.');if(S.clockSh==null)return toast('Primero elige el turno');const sh=shifts()[S.clockSh];
+      const mot=kind==='extra'?((document.getElementById('clockMot')||{}).value||EXTRA_MOT[2]):'';const motDet=kind==='extra'?((document.getElementById('clockMotDet')||{}).value||'').trim():'';if(kind==='extra'&&mot==='Otra novedad'&&!motDet)return toast('Escribe el detalle de la novedad');const r0={operator:op,type:'turno',kind,obsIn:(S.clockObs||'').trim(),motive:mot,motiveDetail:motDet,date:today(),in:nowHM(),inTs:Date.now(),out:null,status:'abierto',source:'operador',createdAt:Date.now(),shift:sh?sh.name:'',sched:sh?sh.start:'',schedEnd:sh?sh.end:''};const l=lateMin(r0);
+      await attWrite(()=>db.collection('attendance').add(r0),'Ingreso registrado a las '+nowHM()+(l?` · atraso de ${l} min`:'')+'. Lo siguiente es marcar tu salida.');S.clockSh=null;S.clockKind=null;S.clockMotDet='';S.clockObs='';document.activeElement?.blur();render()}
+    else{const o=openShift(op);document.activeElement?.blur();if(o){const em=earlyMin({...o,out:nowHM()});const obsOut=(S.clockObsOut||'').trim();await attWrite(()=>db.doc('attendance/'+o.id).update({out:nowHM(),outTs:Date.now(),status:'registrado',closedAt:Date.now(),obsOut}),'Salida registrada a las '+nowHM()+(S.clockObsOut='',em&&!hasPermit(o)?` · ${em} min antes del fin de turno sin permiso`:'')+'.')}}return}
   if(d.corrreq){S.att.form='corr';S.att.corrId=d.corrreq;render();document.getElementById('attForm')?.scrollIntoView({block:'center'});return}
   if(d.corrok){const r=att.find(x=>x.id===d.corrok);const c=r.correction;const out=c.out||r.out||null;
     return attWrite(()=>db.doc('attendance/'+r.id).update({in:c.in,out,inTs:null,outTs:null,status:out?'registrado':'abierto',correction:{...c,status:'aprobada',reviewedAt:Date.now()}}),'Corrección aprobada: horas actualizadas')}
@@ -850,12 +909,15 @@ main.addEventListener('click',async ev=>{
 });
 main.addEventListener('input',ev=>{
   const t=ev.target,d=t.dataset;
+  if(t.id==='clockMotDet'){S.clockMotDet=t.value;return}
+  if(t.id==='clockObs'){S.clockObs=t.value;return}
+  if(t.id==='clockObsOut'){S.clockObsOut=t.value;return}
   if(t.closest('#attForm')){attPreview();return}
   if(/^g(Nf|Nq|No|Pts|Title|Extra)$/.test(t.id)){genCfg();return}
   if(d.dk&&S.draft){S.draft[d.dk]=t.type==='checkbox'?t.checked:t.value;return}
   const qEl=t.closest('[data-qi]');
   if(qEl&&S.draft){const q=S.draft.questions[+qEl.dataset.qi];
-    if(d.qk==='text')q.text=t.value; if(d.qk==='max'){q.max=+t.value||0}
+    if(d.qk==='text')q.text=t.value; if(d.qk==='ref')q.ref=t.value; if(d.qk==='max'){q.max=+t.value||0}
     if(d.ok){const o=q.options[+t.closest('[data-oj]').dataset.oj];o[d.ok]=d.ok==='pts'?(+t.value||0):t.value}
     const fm=document.getElementById('fMax');if(fm)fm.textContent=fmt(formMax(S.draft.questions));return}
   if(S.fill){ if(d.ans){S.fill.answers[d.ans]=t.value} if(d.man!==undefined){S.fill.manual[d.man]=t.value;updateLive()}
@@ -866,11 +928,15 @@ main.addEventListener('change',ev=>{
   const t=ev.target,d=t.dataset;
   if(d.qk==='type'&&S.draft){const qi=+t.closest('[data-qi]').dataset.qi;const old=S.draft.questions[qi];const nq=newQ(t.value);nq.text=old.text;
     if(t.value!=='text'&&old.type!=='text')nq.options=old.options; S.draft.questions[qi]=nq;return render()}
+  if(t.name==='clockShift'){S.clockSh=+t.value;render();return}
+  if(t.name==='clockKind'){S.clockKind=t.value;render();return}
+  if(t.id==='clockMot'){S.clockMot=t.value;return}
   if(d.choice&&S.fill){const form=forms.find(x=>x.id===S.fill.formId);const q=form.questions.find(x=>x.id===d.choice);
     if(q.type==='single')S.fill.answers[q.id]=+t.value; else{const s=new Set(S.fill.answers[q.id]||[]);t.checked?s.add(+t.value):s.delete(+t.value);S.fill.answers[q.id]=[...s].sort((a,b)=>a-b)}
     return updateLive()}
-  if(d.assign!==undefined){const f=forms.find(x=>x.id===d.assign);const v=t.value||null;
-    return attWrite(()=>db.doc('forms/'+f.id).update({assignedTo:v}),v?'Asignado a '+opName(v)+(f.published?' (ya publicado)':'. Aún no lo ve: pulsa Publicar.'):'Formulario sin asignar')}
+  if(d.assignop!==undefined){const f=forms.find(x=>x.id===d.assignop);const set=new Set(assignees(f));t.checked?set.add(t.value):set.delete(t.value);
+    const v=OPS.map(o=>o.id).filter(id=>set.has(id));
+    return attWrite(()=>db.doc('forms/'+f.id).update({assignedList:v,assignedTo:null}),t.checked?'Agregado: '+opName(t.value)+(f.published?' (ya lo ve)':'. Pulsa Publicar para que lo vea.'):'Quitado: '+opName(t.value))}
   if(t.id==='fillOp'){S.fill.op=t.value;return}
   if(t.id==='fillDate'){S.fill.date=t.value;return}
   if(t.id==='fillForm'){S.fill.formId=t.value;S.fill.answers={};S.fill.manual={};return render()}
@@ -906,7 +972,7 @@ main.addEventListener('submit',async ev=>{
     if(f==='corr'){const r=att.find(x=>x.id===S.att.corrId);if(!r)return bad('No se encontró el registro.');if(!v('crIn'))return bad('Ingresa la hora de ingreso correcta.');if(!v('atReason'))return bad('Escribe el motivo de la corrección.');
       if(v('crIn')===r.in&&v('crOut')===(r.out||''))return bad('Las horas son iguales a las registradas.');
       try{await db.doc('attendance/'+r.id).update({correction:{in:v('crIn'),out:v('crOut')||null,reason:v('atReason'),status:'pendiente',requestedAt:Date.now()}});S.att.form=null;toast('Solicitud de corrección enviada al supervisor');render()}catch(e){bad('No se pudo enviar la solicitud.')}return}
-    if(f==='turno'){if(dayShift(op,v('atDate')||today()))return bad('Ya existe un turno registrado para esa fecha. Solo se permite uno por día; si hay un error, solicita una corrección.');if(!v('atIn')||!v('atOut'))return bad('Ingresa la hora de ingreso y de salida.');if(v('atIn')===v('atOut'))return bad('La hora de salida no puede ser igual a la de ingreso.');const sh=shifts()[+v('atShift')];data={...base,status:'registrado',source:admin?'supervisor':'manual',type:'turno',in:v('atIn'),out:v('atOut'),shift:sh?sh.name:'',sched:sh?sh.start:'',schedEnd:sh?sh.end:''}}
+    if(f==='turno'){const kind=v('atKind')||'normal';if(dayShift(op,v('atDate')||today(),kind))return bad(kind==='extra'?'Ya hay horas extras registradas para esa fecha.':'Ya existe un turno registrado para esa fecha. Solo se permite uno por día; si hay un error, solicita una corrección.');if(kind==='extra'&&!v('atMot'))return bad('Elige el motivo de las horas extras.');if(v('atShift')==='')return bad('Elige el turno.');if(!v('atIn')||!v('atOut'))return bad('Ingresa la hora de ingreso y de salida.');if(v('atIn')===v('atOut'))return bad('La hora de salida no puede ser igual a la de ingreso.');const sh=shifts()[+v('atShift')];data={...base,status:'registrado',source:admin?'supervisor':'manual',type:'turno',kind:v('atKind')||'normal',motive:v('atKind')==='extra'?v('atMot'):'',motiveDetail:v('atKind')==='extra'?v('atMotDet'):'',obsIn:v('atObs'),in:v('atIn'),out:v('atOut'),shift:sh?sh.name:'',sched:sh?sh.start:'',schedEnd:sh?sh.end:''}}
     if(f==='permiso'){if(!v('atPlanned')||!v('atOut'))return bad('Ingresa a qué hora termina el turno y a qué hora sale.');if(!admin&&!v('atReason'))return bad('Escribe el motivo del permiso.');data={...base,type:'permiso',planned:v('atPlanned'),out:v('atOut'),reason:v('atReason')}}
     if(f==='ajuste'){const m=(+v('atSign'))*((+v('atH')||0)*60+(+v('atM')||0));if(!m)return bad('Ingresa las horas o minutos del ajuste.');data={...base,type:'ajuste',minutes:m,reason:v('atReason')}}
     try{await db.collection('attendance').add(data);S.att.form=null;toast(admin?'Registro guardado':f==='permiso'?'Permiso enviado al supervisor':'Turno registrado');render()}catch(e){bad('No se pudo guardar. Pide al supervisor permiso de uso en la app.')}return}
@@ -929,8 +995,8 @@ function refreshReview(){const e=evals.find(x=>x.id===S.review.id);if(!e)return;
 async function finishGen(fs){
   const desc='Generado desde '+(GEN.name||'archivo')+'. Revisa las preguntas antes de usarlo.';const group=docName(GEN.name)||'Documento';const batch=uid();
   S.openGrp=new Set([batch]);
-  if(fs.length===1)return go('editor',{draft:{id:null,title:fs[0].title,desc,openToOps:true,questions:fs[0].questions,group,batch}});
-  try{for(const f of fs)await db.collection('forms').add({title:f.title,desc,openToOps:true,questions:f.questions,group,batch,createdAt:Date.now(),updatedAt:Date.now()});
+  if(fs.length===1)return go('editor',{draft:{id:null,title:fs[0].title,desc,openToOps:true,questions:fs[0].questions,group,batch,ai:true}});
+  try{for(const f of fs)await db.collection('forms').add({title:f.title,desc,openToOps:true,questions:f.questions,group,batch,ai:true,createdAt:Date.now(),updatedAt:Date.now()});
     toast(fs.length+' formularios creados. Revisa cada uno con Editar.');go('formularios')}catch(e){genErr('No se pudieron guardar los formularios.')}}
 function genErr(m){const el=document.getElementById('gErr');if(el){el.textContent=m;el.hidden=false}else toast(m)}
 main.addEventListener('change',async ev=>{if(ev.target.id!=='gFile')return;const f=ev.target.files[0];GEN.file=f||null;GEN.text='';GEN.name=f?f.name:'';const info=document.getElementById('gInfo');const er=document.getElementById('gErr');if(er)er.hidden=true;
@@ -945,7 +1011,7 @@ async function saveForm(){
   if(!d.questions.length)return toast('Agrega al menos una pregunta');
   const bad=d.questions.findIndex(q=>!q.text.trim()||(q.type!=='text'&&(q.options.length<2||q.options.some(o=>!String(o.text).trim()))));
   if(bad>=0)return toast(`Revisa la pregunta ${bad+1}: necesita texto y al menos 2 opciones con nombre`);
-  const data={title:d.title.trim(),desc:d.desc.trim(),openToOps:!!d.openToOps,questions:d.questions,updatedAt:Date.now()};if(d.group){data.group=d.group;data.batch=d.batch}
+  const data={title:d.title.trim(),desc:d.desc.trim(),openToOps:!!d.openToOps,questions:d.questions,updatedAt:Date.now()};if(d.group){data.group=d.group;data.batch=d.batch}if(d.ai)data.ai=true;
   try{ if(d.id)await db.doc('forms/'+d.id).update(data); else await db.collection('forms').add({...data,createdAt:Date.now()}); toast('Formulario guardado'); go('formularios') }
   catch(e){toast('No se pudo guardar: '+(e.message||e.code))}
 }
@@ -966,8 +1032,8 @@ async function submitOp(){
   const miss=form.questions.findIndex(q=>q.type==='single'&&(f.answers[q.id]==null));
   if(miss>=0)return toast(`Falta responder la pregunta ${miss+1}`);
   const auto=form.questions.every(q=>q.type!=='text');const r=auto?computeFill(form,{...f,manual:{}}):null;
-  try{await db.collection('evals').add({operator:f.op,formId:form.id,formTitle:form.title,questions:snapshotForm(form),answers:f.answers,scores:auto?r.scores:{},total:auto?r.total:0,max:formMax(form.questions),nota:auto?Math.round(r.nota*100)/100:0,
-    comment:'',date:today(),status:auto?'calificada':'pendiente',source:'operador',createdAt:Date.now()});toast(auto?`Respuestas enviadas. Tu nota: ${fmt(r.nota)} / 10`:'Respuestas enviadas. El supervisor las calificará.');go('perfil',{op:f.op,ptab:'calificaciones'})}
+  try{const ref=await db.collection('evals').add({operator:f.op,formId:form.id,formTitle:form.title,ai:isAiForm(form),docName:isAiForm(form)?groupOf(form).name:'',questions:snapshotForm(form),answers:f.answers,scores:auto?r.scores:{},total:auto?r.total:0,max:formMax(form.questions),nota:auto?Math.round(r.nota*100)/100:0,
+    comment:'',date:today(),status:auto?'calificada':'pendiente',source:'operador',resultsPublished:false,createdAt:Date.now()});toast('Respuestas enviadas. El supervisor publicará tu calificación.');go('perfil',{op:f.op,ptab:'calificaciones'})}
   catch(e){toast('No se pudieron enviar. Pide al supervisor permiso para responder.')}
 }
 async function saveReview(){
