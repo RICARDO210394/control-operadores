@@ -98,6 +98,9 @@ h3{font-family:var(--font-display);font-size:16px;margin:0;font-weight:700}
 .ptab{border:0;background:none;font:600 14px var(--font-body);color:var(--muted);padding:8px 12px;border-radius:8px;cursor:pointer}
 .ptab:hover{background:var(--surface-2);color:var(--ink)}.ptab[aria-current="true"]{background:var(--c);color:#fff}
 .memo{border:1px solid var(--line);border-left:5px solid var(--mt);border-radius:var(--r);padding:14px;display:grid;gap:6px;background:linear-gradient(170deg,var(--mts),var(--surface) 60%);box-shadow:var(--shadow)}
+.ttable td{vertical-align:middle;white-space:nowrap}.ttable td:nth-child(2){white-space:normal}
+.tcell{display:inline-flex;align-items:center;gap:8px}.tcell b{font-size:15px}
+.tchip{display:inline-block;padding:2px 8px;border-radius:999px;font:600 12px var(--font-body);white-space:nowrap}
 .feed{display:grid;gap:0}.feed>div{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .ficon{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font:700 12px var(--font-data);color:#fff}
 .preview{padding:10px 14px;border-radius:8px;background:var(--surface-2);font-weight:500}
@@ -271,11 +274,11 @@ function renderTabs(){
   const lb=document.getElementById('lockBtn');
   if(!admin&&!me&&!boss){document.getElementById('tabs').innerHTML='';lb.hidden=true;return}
   lb.hidden=false;lb.textContent=admin?'Cerrar sesión (supervisor)':boss?'Cerrar sesión ('+bossName()+')':'Cerrar sesión ('+opName(me).split(' ')[0]+')';
-  if(boss){const cur=S.view==='perfil'||S.view==='detail'?'operadores':S.view;document.getElementById('tabs').innerHTML=[['panel','Panel'],['operadores','Operadores'],['asistencia','Asistencia']].map(([k,l])=>`<button class="tab" type="button" data-tab="${k}" aria-current="${cur===k}">${l}</button>`).join('')+'<span class="pill p-none" style="align-self:center;margin-left:auto">Solo lectura</span>';return}
+  if(boss){const cur=S.view==='perfil'||S.view==='detail'?'operadores':S.view;document.getElementById('tabs').innerHTML=[['panel','Panel'],['operadores','Operadores'],['asistencia','Asistencia'],['reportes','Reportes PDF']].map(([k,l])=>`<button class="tab" type="button" data-tab="${k}" aria-current="${cur===k}">${l}</button>`).join('')+'<span class="pill p-none" style="align-self:center;margin-left:auto">Solo lectura</span>';return}
   if(me){document.getElementById('tabs').innerHTML=[['perfil','Mi perfil'],['cambiarpw','Cambiar contraseña']].map(([k,l])=>`<button class="tab" type="button" data-tab="${k}" aria-current="${(S.view==='opfill'||S.view==='detail'?'perfil':S.view)===k}">${l}${k==='perfil'&&unreadMemos(me)?`<span class="count">${unreadMemos(me)}</span>`:''}</button>`).join('');return}
   const t=[['panel','Panel'],['operadores','Operadores']];
   const ap=att.filter(needsReview).length;
-  t.push(['evaluar','Evaluar'],['pendientes','Por calificar'],['asistencia','Asistencia'],['formularios','Formularios'],['ajustes','Ajustes']);
+  t.push(['evaluar','Evaluar'],['pendientes','Por calificar'],['asistencia','Asistencia'],['reportes','Reportes PDF'],['formularios','Formularios'],['ajustes','Ajustes']);
   const cur=S.view==='perfil'?'operadores':S.view==='editor'?'formularios':S.view;
   document.getElementById('tabs').innerHTML=t.map(([k,l])=>`<button class="tab" type="button" data-tab="${k}" aria-current="${cur===k}">${l}${k==='pendientes'&&pend?`<span class="count">${pend}</span>`:''}${k==='asistencia'&&ap?`<span class="count">${ap}</span>`:''}</button>`).join('');
 }
@@ -365,16 +368,23 @@ function lateList(op){
    ${es.map(r=>`<tr><td class="num">${fmtDate(r.date)}</td><td>${esc(r.shift||'—')}</td><td class="num">${r.schedEnd}</td><td class="num">${r.out}</td><td><b class="num" style="color:var(--bad)">${earlyMin(r)} min</b></td><td>${hasPermit(r)?'<span class="pill p-warn">Con permiso</span>':'<span class="pill p-bad">Sin permiso</span>'}</td></tr>`).join('')}</tbody></table></div>`
    :`<div class="empty">Sin salidas antes de tiempo. Se comparan con la hora de fin del turno programado.</div>`}</section>`}
 function feed(op){
-  const items=[];
-  att.filter(r=>r.operator===op).forEach(r=>{const l=lateMin(r);
-    if(r.type==='turno')items.push({t:r.createdAt,d:r.date,ic:l?'AT':'IN',c:l?'var(--bad)':'var(--c2)',txt:`${isExtra(r)?'Horas extras ('+esc(r.motive||'')+') · ':''}${l?'Ingreso con atraso de '+l+' min':'Ingreso'} a las ${r.in}${r.out?' · salida '+r.out+(earlyMin(r)?` (${earlyMin(r)} min antes${hasPermit(r)?', con permiso':', sin permiso'})`:''):' · en turno'}${r.obsIn||r.obsOut?' · con observación':''}`});
-    if(r.type==='permiso')items.push({t:r.createdAt,d:r.date,ic:'PE',c:'var(--warn)',txt:`Permiso: salió ${r.out}, turno terminaba ${r.planned} (${fmtDur(spanMin(r.out,r.planned))}) · ${r.status}`});
-    if(r.type==='ajuste')items.push({t:r.createdAt,d:r.date,ic:'AJ',c:'var(--c4)',txt:`Ajuste de horas ${fmtH(r.minutes)}`})});
-  memos.filter(m=>m.operator===op).forEach(m=>items.push({t:m.createdAt,d:m.date,ic:'ME',c:(MEMO_T[m.type]||MEMO_T.memo)[1],txt:`${(MEMO_T[m.type]||MEMO_T.memo)[0]}: ${esc(m.subject)}`}));
-  evals.filter(e=>e.operator===op).forEach(e=>items.push({t:e.createdAt,d:e.date,ic:'EV',c:'var(--c1)',txt:`Evaluación "${esc(e.formTitle)}" · ${me&&!resVisible(e)?'enviada, resultado pendiente':e.status==='calificada'?'nota '+fmt(e.nota):'por calificar'}`}));
-  items.sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.t||0)-(a.t||0));
-  if(!items.length)return `<div class="empty">Todavía no hay movimientos.</div>`;
-  return `<div class="feed">${items.slice(0,10).map(i=>`<div><span class="ficon" style="background:${i.c}">${i.ic}</span><span>${i.txt}</span><span class="muted num" style="font-size:13px">${fmtDate(i.d)}</span></div>`).join('')}</div>`}
+  const sh=att.filter(r=>r.operator===op&&r.type==='turno'&&r.status!=='rechazado').sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0)).slice(0,10);
+  const chip=(t,c)=>`<span class="tchip" style="color:var(--${c});background:var(--${c}-soft)">${t}</span>`;
+  const rows=sh.map(r=>{const l=lateMin(r),e=earlyMin(r),perm=e&&hasPermit(r);
+    return `<tr><td class="num">${fmtDate(r.date)}</td>
+     <td>${esc(r.shift||'—')}${isExtra(r)?` <span class="tchip" style="color:var(--c4);background:var(--c4s)">Extras</span>`:''}${r.obsIn||r.obsOut?` <span class="tchip" style="color:var(--warn);background:var(--warn-soft)" title="${esc([r.obsIn,r.obsOut].filter(Boolean).join(' · '))}">Obs.</span>`:''}</td>
+     <td><span class="tcell"><b class="num">${r.in||'—'}</b>${l?chip('+'+l+' min','bad'):chip('A tiempo','good')}</span></td>
+     <td><span class="tcell">${r.out?`<b class="num">${r.out}</b>${e?chip('−'+e+' min'+(perm?' · permiso':''),perm?'warn':'bad'):chip('Completo','good')}`:'<span class="pill p-ok">En turno</span>'}</span></td>
+     <td class="num">${r.out?fmtDur(worked(r)):'—'}</td></tr>`}).join('');
+  const other=[];
+  att.filter(r=>r.operator===op&&r.type!=='turno').forEach(r=>{
+    if(r.type==='permiso')other.push({t:r.createdAt,d:r.date,ic:'PE',c:'var(--warn)',txt:`Permiso: salió ${r.out}, el turno terminaba ${r.planned} (${fmtDur(spanMin(r.out,r.planned))}) · ${r.status}`});
+    if(r.type==='ajuste')other.push({t:r.createdAt,d:r.date,ic:'AJ',c:'var(--c4)',txt:`Ajuste de horas ${fmtH(r.minutes)}`})});
+  memos.filter(m=>m.operator===op).forEach(m=>other.push({t:m.createdAt,d:m.date,ic:'ME',c:(MEMO_T[m.type]||MEMO_T.memo)[1],txt:`${(MEMO_T[m.type]||MEMO_T.memo)[0]}: ${esc(m.subject)}`}));
+  evals.filter(e=>e.operator===op).forEach(e=>other.push({t:e.createdAt,d:e.date,ic:'EV',c:'var(--c1)',txt:`Evaluación "${esc(e.formTitle)}" · ${me&&!resVisible(e)?'enviada, resultado pendiente':e.status==='calificada'?'nota '+fmt(e.nota):'por calificar'}`}));
+  other.sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.t||0)-(a.t||0));
+  return `<h3 style="margin:0 0 8px">Últimos turnos</h3>${sh.length?`<div class="tablewrap"><table class="ttable"><thead><tr><th>Fecha</th><th>Turno</th><th>Ingreso</th><th>Salida</th><th>Horas</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Todavía no hay turnos registrados.</div>'}
+   <h3 style="margin:18px 0 6px">Otros movimientos</h3>${other.length?`<div class="feed">${other.slice(0,6).map(i=>`<div><span class="ficon" style="background:${i.c}">${i.ic}</span><span>${i.txt}</span><span class="muted num" style="font-size:13px">${fmtDate(i.d)}</span></div>`).join('')}</div>`:'<div class="muted">Sin permisos, memos ni evaluaciones.</div>'}`}
 function vPerfil(){
   const o=OPS.find(x=>x.id===S.op); if(!o)return vOperadores(); const s=opStats(o.id); const tab=S.ptab||'resumen';
   const all=evals.filter(e=>e.operator===o.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
@@ -397,7 +407,7 @@ function vPerfil(){
   ${me?attOp(o.id,false,true,['turno']).split('<div class="kpis">')[0]:''}
   ${me&&opForms.length?`<div class="banner" style="background:var(--accent-soft);color:var(--accent)">Tienes ${opForms.length} formulario${opForms.length>1?'s':''} por responder. <button class="btn small" type="button" data-ptab="calificaciones">Responder</button></div>`:''}
   ${me&&um?`<div class="banner">Tienes ${um} memo${um>1?'s':''} sin leer. <button class="btn small" type="button" data-ptab="memos">Ver memos</button></div>`:''}
-  <section class="panel"><h3 style="margin-bottom:6px">Últimos movimientos</h3>${feed(o.id)}</section>`;
+  <section class="panel">${feed(o.id)}</section>`;
   if(tab==='asistencia')body=attOp(o.id,!!admin,true,['turno','ajuste']);
   if(tab==='permisos')body=`${boss?'':me?`<div class="row"><button class="btn primary" type="button" data-attform="permiso">Pedir permiso para salir antes</button></div>`:`<div class="row"><button class="btn" type="button" data-attform="permiso">Registrar permiso</button></div>`}${attForm(o.id,!!admin)}
    <section class="panel"><h3 style="margin-bottom:10px">Historial de permisos</h3>${attTable(att.filter(r=>r.operator===o.id&&r.type==='permiso').sort((a,b)=>(b.date||'').localeCompare(a.date||'')),!!admin,false)}</section>`;
@@ -415,7 +425,7 @@ function vPerfil(){
    <div class="row">${opForms.map(f=>`<button class="btn" type="button" data-opfill="${f.id}">${esc(f.title)}</button>`).join('')}</div></section>`:''}
   <section class="panel"><h3 style="margin-bottom:10px">Historial de evaluaciones</h3>${evalTable(all,false)}</section>`;
   return `<div class="spread hero" style="${opVars(o.id)}"><div class="row">${av(o.id,58)}<div><div class="eyebrow">${me?'Mi perfil':'Perfil de operador'}</div><h2>${esc(o.name)}</h2><div class="row" style="margin-top:6px;gap:6px">${pill(s.avg)}${open?`<span class="pill p-ok">En turno desde ${open.in}</span>`:'<span class="pill p-none">Fuera de turno</span>'}</div></div></div>
-   <div class="row">${admin||boss?`<button class="btn" type="button" data-go="operadores">Todos los operadores</button>`:''}</div></div>
+   <div class="row">${admin||boss?`<button class="btn" type="button" data-repop="${o.id}">Exportar PDF</button><button class="btn" type="button" data-go="operadores">Todos los operadores</button>`:''}</div></div>
   <nav class="ptabs" style="${opVars(o.id)}" aria-label="Secciones del perfil">${tabs.map(([k,l,n])=>`<button class="ptab" type="button" data-ptab="${k}" aria-current="${tab===k}">${l}${n?`<span class="count">${n}</span>`:''}</button>`).join('')}</nav>
   ${body}`;
 }
@@ -829,10 +839,87 @@ function vAsistencia(){
   <section class="panel"><h3 style="margin-bottom:10px">Por aprobar ${pend.length?`<span class="count">${pend.length}</span>`:''}</h3>${pend.length?attTable(pend,!!admin,true):'<div class="empty">No hay registros ni permisos pendientes.</div>'}</section>
 `}
 async function attWrite(fn,ok){try{await fn();if(ok)toast(ok)}catch(e){toast('No se pudo guardar. Revisa que tengas permiso de uso en la app.')}}
+/* ---------- reportes PDF ---------- */
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function repRange(k){const d=new Date();d.setHours(12);
+  if(k==='hoy')return [ymd(d),ymd(d)];
+  if(k==='ayer'){d.setDate(d.getDate()-1);return [ymd(d),ymd(d)]}
+  if(k==='semana'){const a=new Date(d);a.setDate(d.getDate()-((d.getDay()+6)%7));return [ymd(a),ymd(d)]}
+  if(k==='mes')return [ymd(new Date(d.getFullYear(),d.getMonth(),1)),ymd(d)];
+  if(k==='mesant')return [ymd(new Date(d.getFullYear(),d.getMonth()-1,1)),ymd(new Date(d.getFullYear(),d.getMonth(),0))];}
+const REP_INC=[['resumen','Resumen por operador'],['turnos','Ingresos y salidas'],['incid','Atrasos y salidas anticipadas'],['permisos','Permisos'],['memos','Memos'],['notas','Calificaciones']];
+function repState(){if(!S.rep){const [f,t]=repRange('mes');S.rep={from:f,to:t,op:'',group:'dia',inc:{resumen:true,turnos:true,incid:true,permisos:true,memos:true,notas:true}}}return S.rep}
+function repData(){const R=repState();const inR=d=>d&&d>=R.from&&d<=R.to;const ops=R.op?OPS.filter(o=>o.id===R.op):OPS;const okOp=id=>ops.some(o=>o.id===id);
+  const shifts=att.filter(r=>r.type==='turno'&&r.status!=='rechazado'&&inR(r.date)&&okOp(r.operator));
+  const perms=att.filter(r=>r.type==='permiso'&&inR(r.date)&&okOp(r.operator));
+  const mm=memos.filter(m=>inR(m.date)&&okOp(m.operator));
+  const ev=evals.filter(e=>inR(e.date)&&okOp(e.operator)&&e.status==='calificada');
+  const sum=ops.map(o=>{const sh=shifts.filter(r=>r.operator===o.id),done=sh.filter(r=>r.out),nor=done.filter(r=>!isExtra(r)),ex=done.filter(isExtra);
+    const lt=sh.filter(r=>lateMin(r)>0),es=sh.filter(r=>earlyMin(r)>0&&!hasPermit(r)),ns=ev.filter(e=>e.operator===o.id).map(e=>e.nota);
+    return {o,turnos:sh.filter(r=>!isExtra(r)).length,horas:nor.reduce((t,r)=>t+credited(r),0),extras:ex.reduce((t,r)=>t+worked(r),0),atr:lt.length,atrMin:lt.reduce((t,r)=>t+lateMin(r),0),
+      sal:es.length,salMin:es.reduce((t,r)=>t+earlyMin(r),0),perm:perms.filter(r=>r.operator===o.id).length,memos:mm.filter(m=>m.operator===o.id).length,prom:ns.length?ns.reduce((a,b)=>a+b,0)/ns.length:null,saldo:balance(o.id)}});
+  return {R,ops,shifts,perms,mm,ev,sum}}
+const hm=m=>Math.floor(m/60)+'h '+String(Math.round(m%60)).padStart(2,'0')+'m';
+function vReportes(){const R=repState(),D=repData();const tot=k=>D.sum.reduce((t,x)=>t+(x[k]||0),0);
+  return `<div class="spread"><div><div class="eyebrow">Exportar</div><h2>Reportes en PDF</h2></div><button class="btn primary" type="button" data-act="reppdf" style="padding:12px 18px">Descargar PDF</button></div>
+  <section class="panel" style="display:grid;gap:14px">
+   <div class="row" style="gap:6px">${[['hoy','Hoy'],['ayer','Ayer'],['semana','Esta semana'],['mes','Este mes'],['mesant','Mes anterior']].map(([k,l])=>`<button class="btn small" type="button" data-reprange="${k}">${l}</button>`).join('')}</div>
+   <div class="formgrid">
+    <label class="f">Mes completo<input type="month" id="rpMonth" value="${R.from.slice(0,7)===R.to.slice(0,7)&&R.from.endsWith('-01')?R.from.slice(0,7):''}"></label>
+    <label class="f">Desde<input type="date" id="rpFrom" value="${R.from}"></label>
+    <label class="f">Hasta<input type="date" id="rpTo" value="${R.to}"></label>
+    <label class="f">Operador<select id="rpOp"><option value="">Todos los operadores</option>${OPS.map(o=>`<option value="${o.id}" ${R.op===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>
+    <label class="f">Agrupar detalle por<select id="rpGroup"><option value="dia" ${R.group==='dia'?'selected':''}>Día</option><option value="op" ${R.group==='op'?'selected':''}>Operador</option></select></label>
+   </div>
+   <div><div class="eyebrow" style="margin-bottom:6px">Incluir en el PDF</div><div class="aslist">${REP_INC.map(([k,l])=>`<label class="aschip ${R.inc[k]?'on':''}" style="--c:var(--accent);--cs:var(--accent-soft)"><input type="checkbox" data-repinc="${k}" ${R.inc[k]?'checked':''}><span>${l}</span></label>`).join('')}</div></div>
+  </section>
+  <div class="kpis">
+   <div class="kpi"><div class="eyebrow">Turnos</div><div class="v">${tot('turnos')}</div></div>
+   <div class="kpi"><div class="eyebrow">Atrasos</div><div class="v">${tot('atr')}</div><div class="muted" style="font-size:13px">${tot('atrMin')} min</div></div>
+   <div class="kpi"><div class="eyebrow">Salidas antes sin permiso</div><div class="v">${tot('sal')}</div><div class="muted" style="font-size:13px">${tot('salMin')} min</div></div>
+   <div class="kpi"><div class="eyebrow">Permisos</div><div class="v">${tot('perm')}</div></div>
+  </div>
+  <section class="panel"><h3 style="margin-bottom:10px">Vista previa · ${fmtDate(R.from)} al ${fmtDate(R.to)}</h3><div class="tablewrap"><table><thead><tr><th>Operador</th><th>Turnos</th><th>Horas</th><th>Atrasos</th><th>Salidas antes</th><th>Permisos</th><th>Extras</th><th>Memos</th><th>Promedio</th></tr></thead><tbody>
+   ${D.sum.map(x=>`<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">${av(x.o.id,26)}${esc(x.o.name)}</span></td><td class="num">${x.turnos}</td><td class="num">${hm(x.horas)}</td><td class="num" style="color:${x.atr?'var(--bad)':'inherit'}">${x.atr}${x.atr?` · ${x.atrMin} min`:''}</td><td class="num" style="color:${x.sal?'var(--bad)':'inherit'}">${x.sal}${x.sal?` · ${x.salMin} min`:''}</td><td class="num">${x.perm}</td><td class="num">${x.extras?hm(x.extras):'—'}</td><td class="num">${x.memos}</td><td class="num">${fmt(x.prom)}</td></tr>`).join('')}</tbody></table></div></section>`}
+async function makePdf(){const D=repData(),R=D.R;
+  if(!Object.values(R.inc).some(Boolean))return toast('Marca al menos una sección para incluir');
+  toast('Generando PDF…');
+  try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')}
+  catch(e){return toast('No se pudo cargar el generador de PDF. Revisa tu conexión.')}
+  const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});const W=doc.internal.pageSize.getWidth();
+  const navy=[14,42,77],head={fillColor:navy,textColor:255,fontStyle:'bold',fontSize:8.5},body={fontSize:8.5,cellPadding:1.8};
+  const opTxt=R.op?opName(R.op):'Todos los operadores';
+  doc.setFillColor(...navy);doc.rect(0,0,W,22,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('Control de Operadores - Reporte de asistencia',12,10);
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.text(`Periodo: ${fmtDate(R.from)} al ${fmtDate(R.to)}   ·   ${opTxt}   ·   Generado: ${fmtDate(today())} ${nowHM()}`,12,17);
+  doc.setTextColor(20);let y=30;
+  const sec=t=>{if(y>175){doc.addPage();y=16}doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(...navy);doc.text(t,12,y);doc.setTextColor(20);y+=3};
+  const tbl=(cols,rows,opt)=>{doc.autoTable(Object.assign({startY:y,head:[cols],body:rows.length?rows:[[{content:'Sin registros en el periodo.',colSpan:cols.length,styles:{textColor:120,fontStyle:'italic'}}]],headStyles:head,styles:body,alternateRowStyles:{fillColor:[244,246,250]},margin:{left:12,right:12}},opt||{}));y=doc.lastAutoTable.finalY+9};
+  const grouped=(list,keyF,label,rowF,ncol)=>{const out=[];const g={};list.forEach(r=>{(g[keyF(r)]=g[keyF(r)]||[]).push(r)});
+    Object.keys(g).sort((a,b)=>R.group==='dia'?a.localeCompare(b):OPS.findIndex(o=>o.id===a)-OPS.findIndex(o=>o.id===b)).forEach(k=>{out.push([{content:label(k),colSpan:ncol,styles:{fillColor:[227,237,251],textColor:navy,fontStyle:'bold'}}]);g[k].forEach(r=>out.push(rowF(r)))});return out};
+  const gk=r=>R.group==='dia'?r.date:r.operator, gl=k=>R.group==='dia'?fmtDate(k):opName(k);
+  const srt=(a,b)=>R.group==='dia'?(a.date||'').localeCompare(b.date||'')||OPS.findIndex(o=>o.id===a.operator)-OPS.findIndex(o=>o.id===b.operator):OPS.findIndex(o=>o.id===a.operator)-OPS.findIndex(o=>o.id===b.operator)||(a.date||'').localeCompare(b.date||'');
+  const other=r=>R.group==='dia'?opName(r.operator):fmtDate(r.date);const otherH=R.group==='dia'?'Operador':'Fecha';
+  if(R.inc.resumen){sec('Resumen por operador');tbl(['Operador','Turnos','Horas computables','Atrasos','Min. atraso','Salidas antes s/p','Min. antes','Permisos','Horas extras','Memos','Promedio notas','Saldo horas a favor'],
+    D.sum.map(x=>[x.o.name,x.turnos,hm(x.horas),x.atr,x.atrMin,x.sal,x.salMin,x.perm,x.extras?hm(x.extras):'-',x.memos,x.prom==null?'-':fmt(x.prom),fmtH(x.saldo).replace('−','-')]),{columnStyles:{0:{fontStyle:'bold'}}})}
+  if(R.inc.turnos){sec('Ingresos y salidas');const L=D.shifts.slice().sort(srt);
+    tbl([otherH,'Turno','Tipo','Ingreso','Atraso','Salida','Salida antes','Horas','Observación'],grouped(L,gk,gl,r=>{const l=lateMin(r),e=earlyMin(r);return [other(r),(r.shift||'-')+(r.sched?` (${r.sched}-${r.schedEnd||''})`:''),isExtra(r)?'Extras'+(r.motive?': '+r.motive:''):'Normal',r.in||'-',l?l+' min':'-',r.out||'En turno',e?e+' min'+(hasPermit(r)?' (permiso)':''):'-',r.out?hm(isExtra(r)?worked(r):credited(r)):'-',[r.obsIn,r.obsOut].filter(Boolean).join(' / ')||''];},9),
+     {didParseCell:h=>{if(h.section==='body'&&(h.column.index===4||h.column.index===6)&&h.cell.raw&&h.cell.raw!=='-'&&typeof h.cell.raw==='string')h.cell.styles.textColor=[194,57,44]},columnStyles:{8:{cellWidth:55}}})}
+  if(R.inc.incid){sec('Atrasos y salidas anticipadas');const L=D.shifts.filter(r=>lateMin(r)>0||earlyMin(r)>0).sort(srt);
+    tbl([otherH,'Turno','Incidencia','Hora programada','Hora real','Minutos','Permiso','Observación'],grouped(L.flatMap(r=>{const o=[];if(lateMin(r))o.push({...r,_k:'Atraso',_p:r.sched,_h:r.in,_m:lateMin(r),_perm:'-'});if(earlyMin(r))o.push({...r,_k:'Salida anticipada',_p:r.schedEnd,_h:r.out,_m:earlyMin(r),_perm:hasPermit(r)?'Sí':'No'});return o}),gk,gl,r=>[other(r),r.shift||'-',r._k,r._p||'-',r._h||'-',r._m,r._perm,(r._k==='Atraso'?r.obsIn:r.obsOut)||''],8),{columnStyles:{7:{cellWidth:60}}})}
+  if(R.inc.permisos){sec('Permisos de salida anticipada');const L=D.perms.slice().sort(srt);
+    tbl([otherH,'Salió','Fin del turno','Tiempo','Motivo','Estado'],grouped(L,gk,gl,r=>[other(r),r.out||'-',r.planned||'-',hm(spanMin(r.out,r.planned)||0),r.reason||'',r.status||''],6),{columnStyles:{4:{cellWidth:90}}})}
+  if(R.inc.memos){sec('Memos');const L=D.mm.slice().sort(srt);
+    tbl([otherH,'Tipo','Asunto','Detalle','Leído'],grouped(L,gk,gl,m=>[other(m),(MEMO_T[m.type]||MEMO_T.memo)[0],m.subject||'',m.body||'',m.readAt?'Sí':'No'],5),{columnStyles:{3:{cellWidth:110}}})}
+  if(R.inc.notas){sec('Calificaciones');const L=D.ev.slice().sort(srt);
+    tbl([otherH,'Formulario','Puntos','Nota (0-10)','Calificación','Comentario'],grouped(L,gk,gl,e=>[other(e),e.formTitle||'',fmt(e.total)+' / '+fmt(e.max),fmt(e.nota),band(e.nota)[1],e.comment||''],6),{columnStyles:{5:{cellWidth:80}}})}
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(`Página ${i} de ${n}`,W-12,doc.internal.pageSize.getHeight()-6,{align:'right'});doc.text('Centro de monitoreo · Control de Operadores',12,doc.internal.pageSize.getHeight()-6)}
+  const fname=`reporte-${R.op?R.op:'operadores'}-${R.from}${R.to!==R.from?'_a_'+R.to:''}.pdf`;
+  try{if(dlr){const r=await dlr.save({filename:fname,data:doc.output('blob')});if(!r||r.status==='saved')toast('PDF descargado: '+fname)}else{doc.save(fname);toast('PDF descargado')}}
+  catch(e){if(e&&e.code!=='declined')toast('No se pudo descargar el PDF')}}
 /* ---------- render ---------- */
 function render(){
   if(!admin&&!me&&!boss){S.view='login'}
-  else if(boss){ if(!['panel','operadores','perfil','detail','asistencia'].includes(S.view))S.view='panel' }
+  else if(boss){ if(!['panel','operadores','perfil','detail','asistencia','reportes'].includes(S.view))S.view='panel' }
   else if(me){ if((accounts[me]||{}).mustChange)S.view='cambiarpw';
     if(S.view==='asistencia'){S.view='perfil';S.ptab='asistencia'}
     if(!['perfil','opfill','detail','cambiarpw'].includes(S.view)){S.view='perfil'}
@@ -842,7 +929,7 @@ function render(){
   renderTabs(); const m=document.getElementById('main');
   if(dbFail){m.innerHTML=`<div class="banner">No se pudo conectar con la base de datos. Revisa la configuración de Firebase y tu conexión a internet.</div>`;return}
   if(!(loaded.forms&&loaded.evals&&loaded.cfg&&loaded.acc&&loaded.att&&loaded.memos)){m.innerHTML=`<div class="empty">Cargando datos…</div>`;return}
-  const V={panel:vPanel,operadores:vOperadores,perfil:vPerfil,login:vLogin,cambiarpw:vCambiarPw,asistencia:vAsistencia,ajustes:vAjustes,formularios:vFormularios,editor:vEditor,evaluar:vEvaluar,opfill:vOpFill,pendientes:vPendientes,review:vReview,detail:vDetail};
+  const V={panel:vPanel,operadores:vOperadores,perfil:vPerfil,login:vLogin,cambiarpw:vCambiarPw,asistencia:vAsistencia,reportes:vReportes,ajustes:vAjustes,formularios:vFormularios,editor:vEditor,evaluar:vEvaluar,opfill:vOpFill,pendientes:vPendientes,review:vReview,detail:vDetail};
   m.innerHTML=(modeLocal?`<div class="banner">Modo local: los datos solo se guardan en este equipo y navegador. Para que cada operador entre desde su celular, configura Firebase en el archivo.</div>`:'')+(V[S.view]||vPanel)(); updateLive();
 }
 
@@ -889,6 +976,8 @@ main.addEventListener('click',async ev=>{
   if(d.attreopen)return attWrite(()=>db.doc('attendance/'+d.attreopen).update({status:'pendiente'}),'Vuelve a estar por aprobar');
   if(d.attask){S.confirm='att-'+d.attask;return render()}
   if(d.attdel){S.confirm=null;return attWrite(()=>db.doc('attendance/'+d.attdel).delete(),'Registro eliminado')}
+  if(d.reprange){const [f,t2]=repRange(d.reprange);Object.assign(repState(),{from:f,to:t2});return render()}
+  if(d.repop){repState().op=d.repop;return go('reportes')}
   if(d.jefenew!==undefined){S.jefeEdit='new';render();document.getElementById('jfPw')?.focus();return}
   if(d.jefeedit){S.jefeEdit=d.jefeedit;render();document.getElementById('jfPw')?.focus();return}
   if(d.jefex!==undefined){S.jefeEdit=null;return render()}
@@ -929,6 +1018,7 @@ main.addEventListener('click',async ev=>{
   if(act==='askdelreview'){S.confirm='rv';return render()}
   if(act==='delreview'){try{await db.doc('evals/'+S.review.id).delete();toast('Respuesta borrada')}catch(e){toast('No se pudo borrar')}return go('pendientes')}
   if(act==='export')return exportCsv();
+  if(act==='reppdf')return makePdf();
 });
 main.addEventListener('input',ev=>{
   const t=ev.target,d=t.dataset;
@@ -960,6 +1050,9 @@ main.addEventListener('change',ev=>{
   if(d.assignop!==undefined){const f=forms.find(x=>x.id===d.assignop);const set=new Set(assignees(f));t.checked?set.add(t.value):set.delete(t.value);
     const v=OPS.map(o=>o.id).filter(id=>set.has(id));
     return attWrite(()=>db.doc('forms/'+f.id).update({assignedList:v,assignedTo:null}),t.checked?'Agregado: '+opName(t.value)+(f.published?' (ya lo ve)':'. Pulsa Publicar para que lo vea.'):'Quitado: '+opName(t.value))}
+  if(t.id==='rpMonth'&&t.value){const [y,m]=t.value.split('-').map(Number);Object.assign(repState(),{from:ymd(new Date(y,m-1,1,12)),to:ymd(new Date(y,m,0,12))});return render()}
+  if(t.id==='rpFrom'||t.id==='rpTo'||t.id==='rpOp'||t.id==='rpGroup'){const R=repState();R[{rpFrom:'from',rpTo:'to',rpOp:'op',rpGroup:'group'}[t.id]]=t.value;if(R.from>R.to&&t.id!=='rpOp'&&t.id!=='rpGroup'){if(t.id==='rpFrom')R.to=R.from;else R.from=R.to}return render()}
+  if(d.repinc){repState().inc[d.repinc]=t.checked;return render()}
   if(t.id==='fillOp'){S.fill.op=t.value;return}
   if(t.id==='fillDate'){S.fill.date=t.value;return}
   if(t.id==='fillForm'){S.fill.formId=t.value;S.fill.answers={};S.fill.manual={};return render()}
