@@ -372,7 +372,7 @@ function feed(op){
   const chip=(t,c)=>`<span class="tchip" style="color:var(--${c});background:var(--${c}-soft)">${t}</span>`;
   const rows=sh.map(r=>{const l=lateMin(r),e=earlyMin(r),perm=e&&hasPermit(r);
     return `<tr><td class="num">${fmtDate(r.date)}</td>
-     <td>${esc(r.shift||'—')}${isExtra(r)?` <span class="tchip" style="color:var(--c4);background:var(--c4s)">Extras</span>`:''}${r.obsIn||r.obsOut?` <span class="tchip" style="color:var(--warn);background:var(--warn-soft)" title="${esc([r.obsIn,r.obsOut].filter(Boolean).join(' · '))}">Obs.</span>`:''}</td>
+     <td>${r.shift?`<b>${esc(r.shift)}</b><div class="muted num" style="font-size:12px">${r.sched||''} – ${r.schedEnd||''}</div>`:'<span class="muted">Sin turno elegido</span>'}${isExtra(r)?` <span class="tchip" style="color:var(--c4);background:var(--c4s)">Extras</span>`:''}${r.obsIn||r.obsOut?` <span class="tchip" style="color:var(--warn);background:var(--warn-soft)" title="${esc([r.obsIn,r.obsOut].filter(Boolean).join(' · '))}">Obs.</span>`:''}</td>
      <td><span class="tcell"><b class="num">${r.in||'—'}</b>${l?chip('+'+l+' min','bad'):chip('A tiempo','good')}</span></td>
      <td><span class="tcell">${r.out?`<b class="num">${r.out}</b>${e?chip('−'+e+' min'+(perm?' · permiso':''),perm?'warn':'bad'):chip('Completo','good')}`:'<span class="pill p-ok">En turno</span>'}</span></td>
      <td class="num">${r.out?fmtDur(worked(r)):'—'}</td></tr>`}).join('');
@@ -383,7 +383,7 @@ function feed(op){
   memos.filter(m=>m.operator===op).forEach(m=>other.push({t:m.createdAt,d:m.date,ic:'ME',c:(MEMO_T[m.type]||MEMO_T.memo)[1],txt:`${(MEMO_T[m.type]||MEMO_T.memo)[0]}: ${esc(m.subject)}`}));
   evals.filter(e=>e.operator===op).forEach(e=>other.push({t:e.createdAt,d:e.date,ic:'EV',c:'var(--c1)',txt:`Evaluación "${esc(e.formTitle)}" · ${me&&!resVisible(e)?'enviada, resultado pendiente':e.status==='calificada'?'nota '+fmt(e.nota):'por calificar'}`}));
   other.sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.t||0)-(a.t||0));
-  return `<h3 style="margin:0 0 8px">Últimos turnos</h3>${sh.length?`<div class="tablewrap"><table class="ttable"><thead><tr><th>Fecha</th><th>Turno</th><th>Ingreso</th><th>Salida</th><th>Horas</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Todavía no hay turnos registrados.</div>'}
+  return `<h3 style="margin:0 0 8px">Últimos turnos</h3>${sh.length?`<div class="tablewrap"><table class="ttable"><thead><tr><th>Fecha</th><th>Turno asignado</th><th>Ingreso</th><th>Salida</th><th>Horas</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Todavía no hay turnos registrados.</div>'}
    <h3 style="margin:18px 0 6px">Otros movimientos</h3>${other.length?`<div class="feed">${other.slice(0,6).map(i=>`<div><span class="ficon" style="background:${i.c}">${i.ic}</span><span>${i.txt}</span><span class="muted num" style="font-size:13px">${fmtDate(i.d)}</span></div>`).join('')}</div>`:'<div class="muted">Sin permisos, memos ni evaluaciones.</div>'}`}
 function vPerfil(){
   const o=OPS.find(x=>x.id===S.op); if(!o)return vOperadores(); const s=opStats(o.id); const tab=S.ptab||'resumen';
